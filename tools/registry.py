@@ -66,11 +66,21 @@ def records(revision=None):
     return files
 
 
+# Exact immutable source locations for two assets released before the root layout was adopted.
+# Keyed by GitHub repository and asset IDs, and used only to verify the tagged source.
+ARCHIVED_SOURCE_PATHS = {
+    (1478416954, 814400431): "plugins/cloudflare/plugin.yml",
+    (1478416954, 814409916): "plugins/client-recipe/plugin.yml",
+}
+
+
 def verify_declarations(github, release, path, data):
     raw, _ = github.read(
         f"/repos/{release.repository}/contents/{quote(path)}?ref={release.commit}",
         accept="application/vnd.github.raw+json", limit=131072)
     doc = descriptor(raw)
+    if not doc or (f"{doc['namespace']}/{doc['name']}", doc["version"]) != (release.id, release.version):
+        raise ValueError(f"Tagged source YAML and package identity/version differ for {release.tag}")
     manifest = dict(doc["manifest"])
     manifest.update(name=doc["name"], version=doc["version"])
     packed = json.loads(data)
@@ -90,20 +100,24 @@ def verify_declarations(github, release, path, data):
                 raise ValueError("Expected packed skill guide")
     if packed != expected:
         raise ValueError("Packed manifest declarations differ from tagged YAML")
+    return doc
 
 
 def verified_listing(github, repository, tag, reviewer, trees):
     release, data = github.release(repository, tag)
-    namespace, name = release.id.split("/")
+    _, name = release.id.split("/")
     if tag != f"{name}-v{release.version}":
         raise ValueError("New listings need a plugin-scoped release tag")
-    key = (repository, release.commit)
-    if key not in trees:
-        trees[key] = github.manifests(repository, release.commit)
-    doc = trees[key].get(name)
-    if not doc or (doc["namespace"], doc["version"]) != (namespace, release.version):
-        raise ValueError(f"Tagged source YAML and package identity/version differ for {tag}")
-    verify_declarations(github, release, doc["path"], data)
+    path = ARCHIVED_SOURCE_PATHS.get((release.repository_id, release.asset_id))
+    if path is None:
+        key = (repository, release.commit)
+        if key not in trees:
+            trees[key] = github.manifests(repository, release.commit)
+        source = trees[key].get(name)
+        if source is None:
+            raise ValueError(f"Missing plugin YAML one directory below the root at {tag}")
+        path = source["path"]
+    doc = verify_declarations(github, release, path, data)
     return Listing(**release.model_dump(), status="listed", reviewed_by=reviewer,
                    **{k: doc[k] for k in ("summary", "license", "support")})
 
@@ -118,7 +132,7 @@ def discover(github, url):
         raise ValueError("Enter a public publisher repository")
     options = github.discover(repo)
     if not options:
-        raise ValueError("No plugin YAML found in second-level directories")
+        raise ValueError("No plugin YAML found one directory below the repository root")
     return repo, options
 
 

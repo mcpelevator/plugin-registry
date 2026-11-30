@@ -14,6 +14,8 @@ The daily **Find publisher updates** workflow rescans publishers with listed YAM
 
 For a compromised release, preserve the record and digest. Set its status to `withdrawn`, give a reason and a public advisory URL, regenerate the index and merge the reviewed withdrawal. Gateways learn the advisory on refresh. Operators decide how to disable or replace an installed release. [Incident reporting and withdrawal](../SECURITY.md)
 
+The first two immutable releases from `mcpelevator/official-plugins` were built before the one-directory layout was adopted. Their archived manifests are read at their original paths when verifying those two exact assets. Repository discovery and new listings use YAML in immediate subdirectories.
+
 ## What each version or digest identifies
 
 | Value | Who chooses or derives it | What it controls |
