@@ -1,14 +1,7 @@
-## Release
+## Plugin and version
 
-- Publisher repository or submission issue and discovered plugin/version
-- Source commit, publisher and repository IDs
-- License and support link
-- Namespace claim or link to the approved delegation
-- Publisher's explanation for each grant, dependency and runtime change
+Link the publisher repository and YAML. Include the submission issue, package digest, license and support contact.
 
 ## Maintainer review
 
-- Ownership verification and any transfer evidence
-- Comparison of packed bytes and source, including embedded workers
-- Added and removed grants since the prior listed version
-- Reviewer, findings and withdrawal advisory if applicable
+Record namespace ownership and repository delegation, any transfer evidence, the files inspected, grants, dependencies and runtime changes. Link the advisory for a withdrawal.

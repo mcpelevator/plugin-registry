@@ -1,17 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
-tool_root=$(cd "$(dirname "$0")" && pwd)
-revision=$(cat "$tool_root/gateway-revision")
-checkout=${MCPE_VALIDATOR_HOST:-"${XDG_CACHE_HOME:-$HOME/.cache}/mcpelevator-registry/$revision"}
-if [[ ! -d "$checkout/.git" ]]; then
-  mkdir -p "$checkout"
-  git -C "$checkout" init --quiet
-  git -C "$checkout" fetch --depth=1 https://github.com/mcpelevator/mcpelevator.git "$revision"
-  git -C "$checkout" checkout --quiet --detach FETCH_HEAD
+tools_dir=$(cd "$(dirname "$0")" && pwd)
+if [[ -n ${MCPE_VALIDATOR_HOST:-} ]]; then
+  validator=$MCPE_VALIDATOR_HOST
+else
+  validator=$(mktemp -d)
+  trap 'rm -rf "$validator"' EXIT
+  git clone --quiet --depth=1 https://github.com/mcpelevator/mcpelevator.git "$validator"
 fi
-if [[ $(git -C "$checkout" rev-parse HEAD) != "$revision" ]]; then
-  echo 'Validator checkout does not match tools/gateway-revision' >&2
-  exit 1
-fi
-uv sync --project "$checkout/backend" --frozen --no-dev --quiet
-PYTHONPATH="$checkout/backend" exec "$checkout/backend/.venv/bin/python" -P "$tool_root/registry.py" "$@"
+uv sync --project "$validator/backend" --frozen --no-dev --quiet
+PYTHONPATH="$validator/backend" "$validator/backend/.venv/bin/python" -P "$tools_dir/registry.py" "$@"
