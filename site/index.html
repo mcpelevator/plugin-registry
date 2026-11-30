@@ -6,13 +6,13 @@
 </style>
 <main><h1>mcpelevator plugin directory</h1>
 <p>Versioned releases reviewed by this registry. Open a release to inspect the publisher’s source and packed asset.</p>
-<p><a id="submit">Submit a release</a> · <a href="v1/index.json">JSON index</a></p>
+<p><a id="submit">Submit a repository</a> · <a href="v1/index.json">JSON index</a></p>
 <label for="search">Search by plugin, publisher, version or contribution</label><input id="search" type="search">
 <section id="results" aria-live="polite">Loading releases…</section></main>
 <script type="module">
 const root = document.querySelector('#results'), query = document.querySelector('#search');
 const repository = location.pathname.split('/').filter(Boolean)[0] || 'mcpelevator-plugins';
-document.querySelector('#submit').href = 'https://github.com/' + location.hostname.split('.')[0] + '/' + repository + '/blob/HEAD/CONTRIBUTING.md';
+document.querySelector('#submit').href = 'https://github.com/' + location.hostname.split('.')[0] + '/' + repository + '/issues/new?template=submit-release.yml';
 const element = (tag, value) => { const node = document.createElement(tag); node.textContent = value; return node; };
 try {
  const response = await fetch('v1/index.json');

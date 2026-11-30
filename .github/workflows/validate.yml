@@ -4,6 +4,7 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
 permissions:
   contents: read
+  pull-requests: read
 jobs:
   validate:
     name: Validate registry
@@ -19,11 +20,23 @@ jobs:
           enable-cache: false
       - name: Read proposed merge as Git objects
         env:
+          GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
-          git fetch --depth=2 --no-tags origin "refs/pull/$PR_NUMBER/merge"
-          test "$(git rev-parse FETCH_HEAD^1)" = "$BASE"
-          test "$(git rev-parse FETCH_HEAD^2)" = "$HEAD"
-          tools/registry check --base "$BASE" --candidate FETCH_HEAD
+          # GitHub may still serve the previous synthetic merge immediately after a push.
+          for _ in {1..12}; do
+            current=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq .head.sha)
+            if [[ "$current" != "$HEAD" ]]; then
+              echo 'A newer submission superseded this run.' >&2
+              exit 1
+            fi
+            if git fetch --quiet --depth=2 --no-tags origin "refs/pull/$PR_NUMBER/merge" &&
+               [[ "$(git rev-parse FETCH_HEAD^1)" == "$BASE" && "$(git rev-parse FETCH_HEAD^2)" == "$HEAD" ]]; then
+              exec tools/registry check --base "$BASE" --candidate FETCH_HEAD
+            fi
+            sleep 5
+          done
+          echo 'GitHub did not provide a merge for this base and submission. Update the branch or rerun the check.' >&2
+          exit 1
