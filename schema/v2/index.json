@@ -83,7 +83,7 @@
         },
         "path": {
           "maxLength": 1024,
-          "pattern": "^[^./][^/]*/[^./][^/]*\\.(?:yml|yaml)$",
+          "pattern": "^[^./][^/]*/[^./][^/]*\\.[yY][aA]?[mM][lL]$",
           "title": "Path",
           "type": "string"
         },
