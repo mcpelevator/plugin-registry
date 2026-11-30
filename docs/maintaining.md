@@ -36,6 +36,8 @@ An immutable reference gives two reviews using the same registry base the same p
 
 The pilot README records the SDK source commit used to reproduce **its historical v0.1.0 bytes**. Copying that commit into another plugin is unnecessary. The template uses the same authoring SDK for its local packing and release workflow. [Publisher template](https://github.com/pacnpal/mcpelevator-plugin-template) · [Pilot source and reproduction steps](https://github.com/pacnpal/mcpelevator-plugin-client-recipe)
 
+A new plugin using an already supported contribution can be reviewed with the existing verifier. A new host contribution such as `exposure.controller@1` needs a gateway that understands that contract and a registry verifier that can inspect it. The host contract and validator upgrade are reviewed once for that capability. A later plugin version using the same supported contract follows the ordinary release process. A publisher can publish an immutable release while those reviews are open. [Exposure controller host change](https://github.com/pacnpal/mcpelevator/pull/475) · [Corresponding registry verifier change](https://github.com/pacnpal/mcpelevator-plugins/pull/4)
+
 ### Upgrade the registry verifier deliberately
 
 Use a separate, tooling-only PR. Select a reviewed commit reachable from the gateway's main history that contains the required verifier. Review changes to the GitHub resolver, parsers, and backend dependency lock since the previous verifier. Put the full commit in `tools/gateway-revision` when upgrading the verifier. Leave it in place for ordinary plugin version updates.
