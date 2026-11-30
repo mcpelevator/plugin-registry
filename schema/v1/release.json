@@ -1,0 +1,206 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "advisory": {
+      "anyOf": [
+        {
+          "maxLength": 2048,
+          "pattern": "^https://[^\\s]+$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Advisory"
+    },
+    "asset_id": {
+      "exclusiveMinimum": 0,
+      "title": "Asset Id",
+      "type": "integer"
+    },
+    "asset_name": {
+      "const": "plugin.mcpe.json",
+      "title": "Asset Name",
+      "type": "string"
+    },
+    "commit": {
+      "pattern": "^[0-9a-f]{40}$",
+      "title": "Commit",
+      "type": "string"
+    },
+    "contributions": {
+      "items": {
+        "maxLength": 200,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 64,
+      "title": "Contributions",
+      "type": "array"
+    },
+    "dependencies": {
+      "maxProperties": 16,
+      "patternProperties": {
+        "^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*/[a-z][a-z0-9-]*$": {
+          "maxLength": 40,
+          "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
+          "type": "string"
+        }
+      },
+      "propertyNames": {
+        "maxLength": 161
+      },
+      "title": "Dependencies",
+      "type": "object"
+    },
+    "digest": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Digest",
+      "type": "string"
+    },
+    "grants": {
+      "items": {
+        "maxLength": 200,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 32,
+      "title": "Grants",
+      "type": "array"
+    },
+    "host_api": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Host Api",
+      "type": "string"
+    },
+    "id": {
+      "maxLength": 161,
+      "pattern": "^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*/[a-z][a-z0-9-]*$",
+      "title": "Id",
+      "type": "string"
+    },
+    "license": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "License",
+      "type": "string"
+    },
+    "owner_id": {
+      "exclusiveMinimum": 0,
+      "title": "Owner Id",
+      "type": "integer"
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Reason"
+    },
+    "release_id": {
+      "exclusiveMinimum": 0,
+      "title": "Release Id",
+      "type": "integer"
+    },
+    "repository": {
+      "maxLength": 141,
+      "pattern": "^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$",
+      "title": "Repository",
+      "type": "string"
+    },
+    "repository_id": {
+      "exclusiveMinimum": 0,
+      "title": "Repository Id",
+      "type": "integer"
+    },
+    "reviewed_by": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Reviewed By",
+      "type": "string"
+    },
+    "runtime": {
+      "enum": [
+        "static",
+        "python",
+        "typescript",
+        "command"
+      ],
+      "title": "Runtime",
+      "type": "string"
+    },
+    "size": {
+      "exclusiveMinimum": 0,
+      "maximum": 131072,
+      "title": "Size",
+      "type": "integer"
+    },
+    "status": {
+      "enum": [
+        "listed",
+        "withdrawn"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "summary": {
+      "maxLength": 512,
+      "minLength": 1,
+      "title": "Summary",
+      "type": "string"
+    },
+    "support": {
+      "maxLength": 2048,
+      "pattern": "^https://[^\\s]+$",
+      "title": "Support",
+      "type": "string"
+    },
+    "tag": {
+      "title": "Tag",
+      "type": "string"
+    },
+    "version": {
+      "maxLength": 40,
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
+      "title": "Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "version",
+    "host_api",
+    "contributions",
+    "runtime",
+    "grants",
+    "dependencies",
+    "repository",
+    "owner_id",
+    "repository_id",
+    "tag",
+    "commit",
+    "release_id",
+    "asset_name",
+    "asset_id",
+    "size",
+    "digest",
+    "summary",
+    "license",
+    "support",
+    "reviewed_by",
+    "status"
+  ],
+  "title": "Listing",
+  "type": "object"
+}
