@@ -5,12 +5,15 @@ import json
 import os
 import sys
 from pathlib import Path
+from urllib.parse import quote
 import subprocess
 
 import httpx
 from app.plugins.distribution import Index, Listing, PublisherClaim, Release
 from app.plugins.github import GitHub, INDEX_LIMIT, coordinates
 from fastapi import HTTPException
+from sdk.mcpe_recipe import manifest as pack_recipe
+from sdk.mcpe_recipe.publisher import descriptor
 
 SCHEMAS = {"publisher": PublisherClaim, "release": Listing, "index": Index}
 
@@ -63,8 +66,34 @@ def records(revision=None):
     return files
 
 
+def verify_declarations(github, release, path, data):
+    raw, _ = github.read(
+        f"/repos/{release.repository}/contents/{quote(path)}?ref={release.commit}",
+        accept="application/vnd.github.raw+json", limit=131072)
+    doc = descriptor(raw)
+    manifest = dict(doc["manifest"])
+    manifest.update(name=doc["name"], version=doc["version"])
+    packed = json.loads(data)
+    if manifest.get("kind") == "client.recipe@1":
+        expected = pack_recipe({**manifest, "namespace": doc["namespace"]})
+    else:
+        expected = manifest
+        expected["namespace" if manifest.get("point") == "server.setup@1" else "id"] = doc["namespace"]
+        if "worker" in doc:
+            worker = packed.pop("worker", {})
+            suffix = Path(doc["worker"]).suffix
+            if worker.get("runtime") != {".py": "python", ".mts": "typescript"}.get(suffix) or not worker:
+                raise ValueError("Packed worker runtime differs from the YAML declaration")
+        if "guide" in doc:
+            contribution, = packed["contributes"]
+            if contribution.get("point") != "skill.pack@1" or not isinstance(contribution.pop("instructions", None), str):
+                raise ValueError("Expected packed skill guide")
+    if packed != expected:
+        raise ValueError("Packed manifest declarations differ from tagged YAML")
+
+
 def verified_listing(github, repository, tag, reviewer, trees):
-    release, _ = github.release(repository, tag)
+    release, data = github.release(repository, tag)
     namespace, name = release.id.split("/")
     if tag != f"{name}-v{release.version}":
         raise ValueError("New listings need a plugin-scoped release tag")
@@ -74,6 +103,7 @@ def verified_listing(github, repository, tag, reviewer, trees):
     doc = trees[key].get(name)
     if not doc or (doc["namespace"], doc["version"]) != (namespace, release.version):
         raise ValueError(f"Tagged source YAML and package identity/version differ for {tag}")
+    verify_declarations(github, release, doc["path"], data)
     return Listing(**release.model_dump(), status="listed", reviewed_by=reviewer,
                    **{k: doc[k] for k in ("summary", "license", "support")})
 

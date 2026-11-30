@@ -11,7 +11,7 @@ plugins/studio/plugin.yml       → io.github.octo-lab/studio
 clients/desktop/console.yml     → io.github.octo-lab/console
 ```
 
-Discovery accepts `.yml` and `.yaml`, skips hidden paths and symlinks, and ignores unrelated YAML mappings. Every plugin needs a unique short name within the repository. Use up to 64 candidate YAML files of up to 128 KiB each, within a combined 2 MiB. The GitHub tree must be complete. Duplicate names and malformed descriptors produce a discovery error.
+Discovery accepts `.yml` and `.yaml`, skips hidden paths and symlinks, and ignores unrelated YAML mappings. Every plugin needs a unique short name within the repository. Use up to 64 candidate YAML files of up to 128 KiB each, within a combined 2 MiB. Discovery examines up to 1,000 repository releases and requires a complete GitHub tree. Published versions remain available while a newer YAML version awaits release. Duplicate names and malformed descriptors produce a discovery error.
 
 ```yaml
 namespace: io.github.octo-lab
@@ -40,7 +40,7 @@ YAML supplies all the metadata you author. The contribution-specific manifest de
 
 The issue workflow uses the registry's trusted code to discover available versions. A maintainer confirms namespace control, inspects the exact version, and opens or reviews a listing PR. The generated claim binds package names to the publisher's numeric owner and repository IDs. A repository can hold multiple package delegations. Anyone may propose a repository. The proposing account does not acquire ownership by submitting it.
 
-The registry looks up the published asset, checks its size and SHA-256, reads its packed JSON as data, and verifies the named plugin and version against the YAML at the release's exact source commit. This preserves the description, license and support link that belonged to the release even if the default branch has since changed. Any executable worker needs source review. The read-only PR check independently repeats verification of each new entry. A maintainer reviews and merges each version record. [Maintainer walkthrough](docs/maintaining.md)
+The registry looks up the published asset, checks its size and SHA-256, reads its packed JSON as data, and compares the declared identity, version, runtime and contribution settings with the YAML at the release's exact source commit. This preserves the description, license and support link that belonged to the release even if the default branch has since changed. Any executable worker needs source review. The read-only PR check independently repeats verification of each new entry. A maintainer reviews and merges each version record. [Maintainer walkthrough](docs/maintaining.md)
 
 ## Prepare a listing PR yourself
 
