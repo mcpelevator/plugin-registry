@@ -2,7 +2,6 @@
 
 import argparse
 import json
-import os
 from pathlib import Path
 import subprocess
 
@@ -10,7 +9,6 @@ import httpx
 from app.plugins.distribution import Index, Listing, PublisherClaim, Release
 from app.plugins.github import GitHub, INDEX_LIMIT, coordinates
 
-ROOT = Path.cwd()
 SCHEMAS = {"publisher": PublisherClaim, "release": Listing, "index": Index}
 
 
@@ -28,13 +26,17 @@ def records(revision=None):
         # No PR code, symlinks, filters, hooks, attributes or submodules run here.
         tree = git("ls-tree", "-r", "-l", "-z", revision, "--", *paths)
         files = {}
+        total_size = 0
         for line in tree.split(b"\0"):
             if not line:
                 continue
             meta, path = line.split(b"\t", 1)
             mode, kind, oid, size = meta.split()
-            if mode != b"100644" or kind != b"blob" or int(size) > INDEX_LIMIT or len(files) > 4096:
+            if mode != b"100644" or kind != b"blob" or int(size) > INDEX_LIMIT or len(files) >= 4096:
                 raise ValueError("Expected bounded ordinary data files")
+            total_size += int(size)
+            if total_size > 4 * INDEX_LIMIT:
+                raise ValueError("Registry inputs exceed the aggregate size limit")
             files[path.decode()] = git("cat-file", "blob", oid)
         return files
     files = {}
@@ -138,7 +140,9 @@ def main():
     elif args.action == "generate":
         files = records()
         # Use committed history for owners who transferred a package since an older release.
-        previous = records("HEAD")
+        has_head = subprocess.run(["git", "rev-parse", "--verify", "--quiet", "HEAD"],
+                                  stdout=subprocess.DEVNULL, check=False).returncode == 0
+        previous = records("HEAD") if has_head else {}
         result = build(files, previous)
         Path("v1").mkdir(exist_ok=True)
         Path("v1/index.json").write_bytes(result)
