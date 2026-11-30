@@ -85,7 +85,7 @@ def build(files, previous, *, verify=False):
             owner = row.repository.split("/")[0].lower()
             if namespace.startswith("io.github.") and namespace != "io.github." + owner:
                 raise ValueError("Personal namespace must match the GitHub owner")
-            if namespace in {"org.mcpelevator", "mcpelevator"} and row.owner_id != 183241239:
+            if namespace in {"org.mcpelevator", "mcpelevator"} and row.owner_id != 363257414:
                 raise ValueError("Project namespace is reserved")
             if verify:
                 with httpx.Client(timeout=8, trust_env=False) as client:
