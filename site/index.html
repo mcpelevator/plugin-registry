@@ -24,7 +24,14 @@ try {
    const card = element('article',''), title = element('h2',''), link = element('a',r.id + ' · ' + r.version);
    link.href = 'https://github.com/' + r.repository + '/releases/tag/' + encodeURIComponent(r.tag);
    title.append(link); card.append(title,element('p',r.summary),element('p','Publisher · ' + r.repository),element('p','Reviewed by ' + r.reviewed_by),element('p','Host API ' + r.host_api + ' · ' + r.runtime + ' · ' + r.contributions.join(', ')),element('p','Grants · ' + (r.grants.join(', ') || 'None')),element('code',r.digest));
-   if (r.status === 'withdrawn') { const advisory = element('a','Advisory'); advisory.href = r.advisory; card.append(element('p','Withdrawn · ' + r.reason),advisory); }
+   if (r.status === 'withdrawn') {
+    card.append(element('p',r.reason ? 'Withdrawn · ' + r.reason : 'Withdrawn'));
+    if (typeof r.advisory === 'string' && r.advisory.startsWith('https://')) {
+     const advisory = element('a','Advisory');
+     advisory.href = r.advisory;
+     card.append(advisory);
+    }
+   }
    root.append(card);
   }
   if (!root.childElementCount) root.textContent = 'No matching releases.';
