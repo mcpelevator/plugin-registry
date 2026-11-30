@@ -1,0 +1,35 @@
+{
+  "advisory": null,
+  "asset_id": 814400431,
+  "asset_name": "plugin.mcpe.json",
+  "commit": "5b5633bfce2b9dffbc87e97df18e64510a6dfd48",
+  "contributions": [
+    "exposure.controller@1"
+  ],
+  "dependencies": {},
+  "digest": "0e6495f2ce92630093fe9915fc53859e12c1e7b336400aab523b9399b6fa75d1",
+  "grants": [
+    "registry.read",
+    "external.reconcile",
+    "credentials.bind",
+    "credentials.oauth",
+    "endpoints.declare",
+    "principals.match"
+  ],
+  "host_api": "^1.0.0",
+  "id": "org.mcpelevator/cloudflare",
+  "license": "MIT",
+  "owner_id": 363257414,
+  "reason": null,
+  "release_id": 463929233,
+  "repository": "mcpelevator/official-plugins",
+  "repository_id": 1478416954,
+  "reviewed_by": "mcpelevator/plugin-registry maintainers",
+  "runtime": "python",
+  "size": 40730,
+  "status": "listed",
+  "summary": "Manage Cloudflare Tunnel and Access for selected MCP servers and groups.",
+  "support": "https://github.com/pacnpal/mcpelevator-official-plugins/issues",
+  "tag": "cloudflare-v0.2.0",
+  "version": "0.2.0"
+}
