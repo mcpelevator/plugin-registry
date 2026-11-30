@@ -6,7 +6,7 @@ body:
     id: repository
     attributes:
       label: Publisher repository
-      description: Paste the public repository. The registry reads second-level YAML files to find each plugin and version.
+      description: Paste the public repository. The registry reads YAML files in immediate subdirectories to find each plugin and version.
       placeholder: https://github.com/OWNER/REPO
     validations:
       required: true

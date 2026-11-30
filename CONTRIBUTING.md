@@ -4,11 +4,11 @@ Paste the public publisher repository in the [submission form](https://github.co
 
 ## How discovery works
 
-A plugin descriptor is an ordinary YAML file exactly two directories below the repository root. Both the directory names and the filename are your choice.
+A plugin descriptor is an ordinary YAML file inside an immediate subdirectory of the repository root. Choose the directory name and the filename. Root-level YAML and YAML nested inside a second directory fall outside discovery.
 
 ```text
-plugins/studio/plugin.yml       → io.github.octo-lab/studio
-clients/desktop/console.yml     → io.github.octo-lab/console
+studio/plugin.yml         → io.github.octo-lab/studio
+desktop/console.yml       → io.github.octo-lab/console
 ```
 
 Discovery accepts `.yml` and `.yaml`, skips hidden paths and symlinks, and ignores unrelated YAML mappings. Every plugin needs a unique short name within the repository. Use up to 64 candidate YAML files of up to 128 KiB each, within a combined 2 MiB. Discovery examines up to 1,000 repository releases and requires a complete GitHub tree. Published versions remain available while a newer YAML version awaits release. Duplicate names and malformed descriptors produce a discovery error.
