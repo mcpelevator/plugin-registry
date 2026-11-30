@@ -2,7 +2,7 @@
 
 Each listing is a review of one immutable plugin release. The publisher owns the source, license, issues, and release assets. The registry records who reviewed the release and what bytes they reviewed. The gateway administrator approves those bytes and their requested permissions locally.
 
-**Publish a plugin.** Start with the [plugin template](https://github.com/pacnpal/mcpelevator-plugin-template). Once your release is public, [submit its GitHub Release URL](https://github.com/pacnpal/mcpelevator-plugins/issues/new?template=submit-release.yml). A maintainer prepares or reviews the listing PR. You can also prepare the PR yourself. [First release and update walkthrough](CONTRIBUTING.md)
+**Publish a plugin.** Start with the [plugin template](https://github.com/pacnpal/mcpelevator-plugin-template). Once your release is public, [submit its GitHub Release URL](https://github.com/pacnpal/mcpelevator-plugins/issues/new?template=submit-release.yml). A maintainer prepares or reviews the listing PR. You can also prepare the PR yourself. Several plugins can share one publisher repository. Each v1 release contains one plugin and uses a distinct version tag. [First release and update walkthrough](CONTRIBUTING.md)
 
 **Install a plugin.** Open **Settings → Plugins → Browse registries**, or choose **Install from GitHub** for a direct publisher release. Choose **Check for updates → Review update → Approve update** for an installed plugin. [Search the directory](https://pacnpal.github.io/mcpelevator-plugins/) · [Installation and recovery](https://github.com/pacnpal/mcpelevator#install-and-publish-gateway-plugins)
 

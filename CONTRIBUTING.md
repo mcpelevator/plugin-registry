@@ -4,6 +4,25 @@
 
 A publisher needs a public GitHub repository and a packed plugin. Choosing a gateway Git commit is a registry maintenance task. Compatibility is declared in the plugin's host API contract. [What the version and digest fields mean](docs/maintaining.md#what-each-version-or-digest-identifies)
 
+## Can several plugins live in one repository?
+
+Yes. Use an existing public repository you control, including a shared repository for a team. The template offers a convenient start for a *new* repository. A first-party publisher may also own the registry repository and publish releases there. The submission checker verifies the release and the per-package ownership claim in either case.
+
+For example, a team can keep `plugins/studio/` and `plugins/console/` in one repository. Give each plugin its own qualified ID and source manifest, then assign both package names to the same numeric repository ID in the namespace claim shown below.
+
+```json
+{
+  "namespace": "io.github.octo-lab",
+  "owner_id": 12345,
+  "packages": {
+    "studio": 67890,
+    "console": 67890
+  }
+}
+```
+
+**The v1 limit is one plugin per release.** Publish the selected plugin's packed bytes as `plugin.mcpe.json`. Tags are unique across a Git repository, and v1 requires exactly `vX.Y.Z` matching that plugin's version. The shared repo can publish Studio at `v0.1.0` and Console at `v0.2.0`. A second `v0.1.0` would collide with the first tag. Choose distinct release numbers if you share a repo. Package-prefixed tags and bundles of multiple plugins in one release require a future format change. Use the exact release URL when sharing or submitting a plugin.
+
 ## 1. Make your first plugin
 
 1. In the [plugin template](https://github.com/pacnpal/mcpelevator-plugin-template), choose **Use this template → Create a new repository**. Choose your own account or organization and make the repository public. Keep the source, tests, license, support link and future releases there.
@@ -82,7 +101,7 @@ After merge, the default branch contains the new index. GitHub Pages deploys the
 
 ## Publishing the next version
 
-1. Keep the same qualified ID. Update the version in your manifest, commit your changes, and publish a new immutable release, for example `v0.2.0`. Preserve the earlier tag and asset.
+1. Keep the same qualified ID and, in a shared repository, choose an unused release tag. Update the version in your manifest, commit your changes, and publish a new immutable release, for example `v0.2.0`. Preserve the earlier tag and asset.
 2. Direct installations can discover the new publisher release immediately. For community discovery, submit the new release URL through the form or make another listing PR. Describe new grants, dependencies, runtime or behavior. Each listed version has its own review.
 3. Administrators choose **Check for updates → Review update**. The gateway shows the grant changes and affected Servers. The approved version keeps running until the administrator chooses **Approve update**. A retained, verified release is available for rollback, subject to withdrawal and dependency checks.
 
