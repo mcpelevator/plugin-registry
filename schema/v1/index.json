@@ -43,6 +43,7 @@
           "type": "array"
         },
         "dependencies": {
+          "additionalProperties": false,
           "maxProperties": 16,
           "patternProperties": {
             "^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*/[a-z][a-z0-9-]*$": {

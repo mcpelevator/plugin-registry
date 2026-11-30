@@ -14,6 +14,7 @@
       "type": "integer"
     },
     "packages": {
+      "additionalProperties": false,
       "maxProperties": 1024,
       "minProperties": 1,
       "patternProperties": {
