@@ -1,0 +1,29 @@
+name: Registry validation
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review]
+permissions:
+  contents: read
+jobs:
+  validate:
+    name: Validate registry
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9
+        with:
+          enable-cache: false
+      - name: Read proposed merge as Git objects
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git fetch --depth=2 --no-tags origin "refs/pull/$PR_NUMBER/merge"
+          test "$(git rev-parse FETCH_HEAD^1)" = "$BASE"
+          test "$(git rev-parse FETCH_HEAD^2)" = "$HEAD"
+          tools/registry check --base "$BASE" --candidate FETCH_HEAD
