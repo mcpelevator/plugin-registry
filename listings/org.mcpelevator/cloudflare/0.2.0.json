@@ -1,0 +1,31 @@
+{
+  "advisory": null,
+  "contributions": [
+    "exposure.controller@1"
+  ],
+  "dependencies": {},
+  "digest": "0e6495f2ce92630093fe9915fc53859e12c1e7b336400aab523b9399b6fa75d1",
+  "grants": [
+    "registry.read",
+    "external.reconcile",
+    "credentials.bind",
+    "credentials.oauth",
+    "endpoints.declare",
+    "principals.match"
+  ],
+  "host_api": "^1.0.0",
+  "id": "org.mcpelevator/cloudflare",
+  "license": "MIT",
+  "owner_id": 363257414,
+  "path": "cloudflare/plugin.yml",
+  "reason": null,
+  "repository": "mcpelevator/official-plugins",
+  "repository_id": 1478416954,
+  "reviewed_by": "mcpelevator/plugin-registry maintainers",
+  "runtime": "python",
+  "size": 40730,
+  "status": "listed",
+  "summary": "Manage Cloudflare Tunnel and Access for selected MCP servers and groups.",
+  "support": "https://github.com/mcpelevator/official-plugins/issues",
+  "version": "0.2.0"
+}

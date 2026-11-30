@@ -6,23 +6,23 @@
 </style>
 <main><h1>mcpelevator plugin directory</h1>
 <p>Versioned releases reviewed by this registry. Open a release to inspect the publisher’s source and packed asset.</p>
-<p><a id="submit">Submit a repository</a> · <a href="v1/index.json">JSON index</a></p>
+<p><a id="submit">Submit a repository</a> · <a href="v2/index.json">JSON index</a></p>
 <label for="search">Search by plugin, publisher, version or contribution</label><input id="search" type="search">
-<section id="results" aria-live="polite">Loading releases…</section></main>
+<section id="results" aria-live="polite">Loading plugins…</section></main>
 <script type="module">
 const root = document.querySelector('#results'), query = document.querySelector('#search');
 const repository = location.pathname.split('/').filter(Boolean)[0] || 'mcpelevator-plugins';
 document.querySelector('#submit').href = 'https://github.com/' + location.hostname.split('.')[0] + '/' + repository + '/issues/new?template=submit-release.yml';
 const element = (tag, value) => { const node = document.createElement(tag); node.textContent = value; return node; };
 try {
- const response = await fetch('v1/index.json');
+ const response = await fetch('v2/index.json');
  if (!response.ok) throw Error();
  const {entries} = await response.json();
  function render() {
   root.replaceChildren();
   for (const r of entries.filter(r => [r.id,r.version,r.summary,r.repository,...r.contributions].join(' ').toLowerCase().includes(query.value.toLowerCase()))) {
    const card = element('article',''), title = element('h2',''), link = element('a',r.id + ' · ' + r.version);
-   link.href = 'https://github.com/' + r.repository + '/releases/tag/' + encodeURIComponent(r.tag);
+   link.href = 'https://github.com/' + r.repository + '/blob/HEAD/' + r.path.split('/').map(encodeURIComponent).join('/');
    title.append(link); card.append(title,element('p',r.summary),element('p','Publisher · ' + r.repository),element('p','Reviewed by ' + r.reviewed_by),element('p','Host API ' + r.host_api + ' · ' + r.runtime + ' · ' + r.contributions.join(', ')),element('p','Grants · ' + (r.grants.join(', ') || 'None')),element('code',r.digest));
    if (r.status === 'withdrawn') {
     card.append(element('p',r.reason ? 'Withdrawn · ' + r.reason : 'Withdrawn'));
@@ -34,7 +34,7 @@ try {
    }
    root.append(card);
   }
-  if (!root.childElementCount) root.textContent = 'No matching releases.';
+  if (!root.childElementCount) root.textContent = 'No matching plugins.';
  }
  query.addEventListener('input',render); render();
 } catch {root.textContent = 'Could not load the registry index. Reload to try again.';}
