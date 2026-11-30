@@ -1,0 +1,50 @@
+name: Submit a plugin release
+description: Ask the registry maintainers to review one published plugin version.
+title: "Plugin submission — "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Publish `plugin.mcpe.json` on an immutable release in your public repository first. A maintainer will verify the asset and open or link a listing PR. Each update gets its own review. [Publisher guide](https://github.com/pacnpal/mcpelevator-plugins/blob/main/CONTRIBUTING.md)
+  - type: input
+    id: release
+    attributes:
+      label: Exact GitHub Release URL
+      placeholder: https://github.com/OWNER/REPO/releases/tag/v0.1.0
+    validations:
+      required: true
+  - type: input
+    id: summary
+    attributes:
+      label: What does the plugin do?
+      description: A short description for the public directory.
+    validations:
+      required: true
+  - type: input
+    id: license
+    attributes:
+      label: Plugin license
+      placeholder: MIT
+    validations:
+      required: true
+  - type: input
+    id: support
+    attributes:
+      label: Public HTTPS support URL
+      placeholder: https://github.com/OWNER/REPO/issues
+    validations:
+      required: true
+  - type: textarea
+    id: ownership
+    attributes:
+      label: Publisher and namespace
+      description: Give the qualified plugin ID. For a first claim, identify the GitHub account or organization owner who can confirm the namespace. For an existing plugin, link the previous listing.
+    validations:
+      required: true
+  - type: textarea
+    id: review
+    attributes:
+      label: Runtime, grants, dependencies and changes
+      description: Explain what the plugin runs, why it needs each grant, and any exact plugin dependencies. For an update, describe changes since the previous listed version.
+    validations:
+      required: true
