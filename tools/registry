@@ -6,7 +6,7 @@ checkout=${MCPE_VALIDATOR_HOST:-"${XDG_CACHE_HOME:-$HOME/.cache}/mcpelevator-reg
 if [[ ! -d "$checkout/.git" ]]; then
   mkdir -p "$checkout"
   git -C "$checkout" init --quiet
-  git -C "$checkout" fetch --depth=1 https://github.com/pacnpal/mcpelevator.git "$revision"
+  git -C "$checkout" fetch --depth=1 https://github.com/mcpelevator/mcpelevator.git "$revision"
   git -C "$checkout" checkout --quiet --detach FETCH_HEAD
 fi
 if [[ $(git -C "$checkout" rev-parse HEAD) != "$revision" ]]; then

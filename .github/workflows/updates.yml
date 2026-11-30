@@ -1,0 +1,39 @@
+name: Find publisher updates
+on:
+  schedule:
+    - cron: '19 9 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+concurrency: publisher-update-report
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9
+        with:
+          enable-cache: false
+      - name: Find new versions from previously listed publishers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: tools/registry updates > "$RUNNER_TEMP/versions"
+      - name: Update the maintainer review queue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title="Publisher versions awaiting registry review"
+          issue=$(gh issue list --repo "$GITHUB_REPOSITORY" --author 'app/github-actions' --search "in:title \"$title\"" --json number,title --jq "map(select(.title == \"$title\")) | first.number // empty")
+          if [[ -s "$RUNNER_TEMP/versions" ]]; then
+            if [[ -n "$issue" ]]; then
+              gh issue edit "$issue" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/versions"
+            else
+              gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file "$RUNNER_TEMP/versions"
+            fi
+          elif [[ -n "$issue" ]]; then
+            gh issue close "$issue" --repo "$GITHUB_REPOSITORY"
+          fi

@@ -1,0 +1,12 @@
+name: Submit a publisher repository
+description: Discover the plugins in a public GitHub repository for registry review.
+title: "Plugin submission"
+body:
+  - type: input
+    id: repository
+    attributes:
+      label: Publisher repository
+      description: Paste the public repository. The registry reads second-level YAML files to find each plugin and version.
+      placeholder: https://github.com/OWNER/REPO
+    validations:
+      required: true

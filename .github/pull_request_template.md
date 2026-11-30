@@ -1,6 +1,6 @@
 ## Release
 
-- Qualified plugin ID and exact release URL
+- Publisher repository or submission issue and discovered plugin/version
 - Source commit, publisher and repository IDs
 - License and support link
 - Namespace claim or link to the approved delegation
