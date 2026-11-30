@@ -8,7 +8,7 @@ from pathlib import Path
 import subprocess
 
 import httpx
-from app.plugins.distribution import RepositoryIndex as Index, RepositoryListing as Listing, PublisherClaim
+from app.plugins.distribution import Index as LegacyIndex, RepositoryIndex as Index, RepositoryListing as Listing, PublisherClaim
 from app.plugins.github import GitHub, INDEX_LIMIT, coordinates
 from fastapi import HTTPException
 
@@ -86,7 +86,14 @@ def discover(github, url):
 
 
 def updates(github, previous_report=""):
-    index = Index.model_validate_json(Path("v2/index.json").read_bytes())
+    path = Path("v2/index.json")
+    if path.is_file():
+        index = Index.model_validate_json(path.read_bytes())
+    elif Path("v1/index.json").is_file():
+        # Keep tracking known publishers while their version 2 listings are reviewed.
+        index = LegacyIndex.model_validate_json(Path("v1/index.json").read_bytes())
+    else:
+        return
     recorded = {(r.id, r.version) for r in index.entries}
     publishers = sorted({r.repository for r in index.entries if r.status == "listed"})
     failed = []
