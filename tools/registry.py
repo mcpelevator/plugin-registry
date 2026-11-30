@@ -136,7 +136,7 @@ def discover(github, url):
     return repo, options
 
 
-def updates(github):
+def updates(github, previous_report=""):
     index = Index.model_validate_json(Path("v1/index.json").read_bytes())
     recorded = {(r.id, r.version) for r in index.entries}
     publishers = sorted({r.repository for r in index.entries if "-v" in r.tag and r.status == "listed"})
@@ -147,12 +147,17 @@ def updates(github):
         except (ValueError, HTTPException, httpx.HTTPError) as exc:
             print(f"Could not scan {repository}: {exc}", file=sys.stderr)
             failed.append(repository)
+            for line in previous_report.splitlines():
+                if line.startswith(f"- {repository} · "):
+                    print(line)
             continue
         for opt in options:
             if opt["digest"] and (opt["id"], opt["version"]) not in recorded:
                 print(f"- {repository} · {opt['id']} · {opt['version']}")
     if failed:
-        raise ValueError("Some publisher repositories could not be scanned")
+        print("\nIncomplete scan. Previously reported versions are retained for these unavailable repositories:")
+        for repository in failed:
+            print(f"- {repository}")
 
 
 def prepare(github, url, plugin):
@@ -174,7 +179,9 @@ def prepare(github, url, plugin):
         path = f"entries/{row.id}/{row.version}.json"
         if path in files:
             old = Listing.model_validate_json(files[path])
-            if old.model_dump(include=set(Release.model_fields)) != row.model_dump(include=set(Release.model_fields)):
+            # GitHub can rename or transfer the repository without changing its numeric ID.
+            immutable = set(Release.model_fields) - {"repository", "owner_id"}
+            if old.model_dump(include=immutable) != row.model_dump(include=immutable):
                 raise ValueError(f"Conflicting published origin or bytes: {path}")
             print(f"{row.tag}: already recorded ({old.status})")
             continue
@@ -253,7 +260,8 @@ def build(files, previous, *, verify=False):
 def main():
     parser = argparse.ArgumentParser()
     cmd = parser.add_subparsers(dest="action", required=True)
-    cmd.add_parser("updates")
+    scan_updates = cmd.add_parser("updates")
+    scan_updates.add_argument("--previous-report", type=Path)
     cmd.add_parser("schemas")
     cmd.add_parser("generate")
     check = cmd.add_parser("check")
@@ -275,7 +283,7 @@ def main():
         with api_client() as client:
             github = GitHub(client)
             if args.action == "updates":
-                updates(github)
+                updates(github, args.previous_report.read_text() if args.previous_report else "")
             elif args.action == "record":
                 prepare(github, args.repository, args.plugin)
             else:
