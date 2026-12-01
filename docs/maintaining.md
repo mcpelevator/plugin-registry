@@ -1,0 +1,30 @@
+# Maintain a YAML plugin registry
+
+## Set up GitHub
+
+1. Create a public repository from this registry’s code. Set your team’s name in `tools/reviewer`, set `.github/CODEOWNERS` to your maintainers and replace the example listings and ownership delegations with your own. Keep the version 2 index at `v2/index.json`.
+2. Under **Settings → Pages → Build and deployment → Source**, choose **GitHub Actions**. The Pages workflow publishes the search directory and a copy of the index after a merge to `main`. For a different default branch, update the branch in the workflow.
+3. Under **Settings → Rules → Rulesets**, protect your default branch. Require a pull request, review by a code owner, and the **Validate registry** status check. Keep the validation job’s token read-only. Its verifier comes from the trusted base and reads the proposed records as Git blobs. Publisher workers are inspected as text.
+4. Administrators can paste your repository URL into **Settings → Plugins → Add registry**. Gateways show the publisher and the reviewing registry separately.
+
+## Review a submission
+
+1. Run `tools/registry discover OWNER/REPO`. Confirm the author controls the GitHub account for an `io.github.<owner>` namespace. For an organization or domain namespace, obtain public confirmation from its owner. Record the numeric owner and repository delegation under `publishers/`. The official namespace belongs to the mcpelevator organization.
+2. Open each YAML file and the files it references. Review its license, support contact, requested grants, dependencies, setup fields and implementation. A worker runs with the gateway OS identity after local approval.
+3. Run `tools/registry record OWNER/REPO`, optionally adding `--plugin NAME`. It builds the same SDK package that direct installation stages and records the inspected metadata and digest. Inspect the diff under `listings/`, the publisher claim and the generated index. Record the ownership evidence and review findings in the PR.
+4. A separate reviewer checks the change and merges it. The published digest binds the review to the bytes inspected. If the publisher edits that version before installation, the gateway asks the administrator to refresh and review an available version.
+5. For an update, compare the previous version’s grants, runtime, dependencies and source. The scheduled update report finds newer versions and retains pending rows for unavailable publishers. Submit a new listing for each version.
+
+## Transfers and withdrawals
+
+A repository rename retains its numeric repository ID. For a transfer, verify the old and new owners through an independent public channel, review the new owner’s numeric ID and package delegation, then approve the changed claim in its own PR. Keep historical records intact. Gateways require an explicit administrator decision when the publisher identity changes. A plugin with a different qualified ID is a separate installation.
+
+To withdraw a compromised version, set its listing status to `withdrawn`, supply a reason and an HTTPS advisory, run `tools/registry generate`, then review and merge. Keep its digest in the index. Inform affected administrators through the advisory. They can disable the affected plugin and restore a previously verified local copy. Withdrawals are permanent.
+
+## Install and upgrade
+
+From **Settings → Plugins**, browse a registry or choose **Install from GitHub** and enter a publisher repository. Select a plugin, stage it and inspect its version, digest, runtime, grants and dependencies. Approve to activate it. Use **Check for updates → Review update** to compare permissions and affected Servers. The approved version runs until the administrator switches it. Rollback and recovery use verified local bytes even when the publisher is offline.
+
+## Format
+
+The [version 2 schemas](../schema/v2) describe publisher claims, one listing per qualified ID and version, and the deterministic index. A listing identifies the YAML within its repository and carries the package digest, repository and owner IDs, inspection results and reviewer. Review validation uses the trusted gateway’s parsers. The version 1 files are retained as historical records of the earlier GitHub Release format.

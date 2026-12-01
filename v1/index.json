@@ -1,4 +1,102 @@
 {
-  "entries": [],
+  "entries": [
+    {
+      "advisory": "https://github.com/mcpelevator/official-plugins/releases/tag/client-recipe-v0.1.0",
+      "asset_id": 813589496,
+      "asset_name": "plugin.mcpe.json",
+      "commit": "410557c35b3f65b35647b7f5e56b65cd5354ef49",
+      "contributions": [
+        "client.recipe@1"
+      ],
+      "dependencies": {},
+      "digest": "7c2ddf0bc224b00a195ca6d0c716b25f71a5170331815fe6506fd064f8b17867",
+      "grants": [
+        "endpoint.url",
+        "credential.placeholder"
+      ],
+      "host_api": "^1.0.0",
+      "id": "io.github.pacnpal/client-recipe",
+      "license": "MIT",
+      "owner_id": 183241239,
+      "reason": "The pilot repository transferred to a different GitHub owner. Install org.mcpelevator/client-recipe separately and approve its digest and grants.",
+      "release_id": 463671015,
+      "repository": "pacnpal/mcpelevator-plugin-client-recipe",
+      "repository_id": 1478158368,
+      "reviewed_by": "pacnpal/mcpelevator-plugins maintainers",
+      "runtime": "static",
+      "size": 245,
+      "status": "withdrawn",
+      "summary": "Adds endpoint URL and token-placeholder fields to Add to client.",
+      "support": "https://github.com/pacnpal/mcpelevator-plugin-client-recipe/issues",
+      "tag": "v0.1.0",
+      "version": "0.1.0"
+    },
+    {
+      "advisory": null,
+      "asset_id": 814409916,
+      "asset_name": "plugin.mcpe.json",
+      "commit": "ca897940060eb5cf2f3c189ca2e2866b2411e922",
+      "contributions": [
+        "client.recipe@1"
+      ],
+      "dependencies": {},
+      "digest": "9f7a0c374593f87ce70ef6da24946cfcd4a7fb12ad1502056070f4bdd367a7fa",
+      "grants": [
+        "endpoint.url",
+        "credential.placeholder"
+      ],
+      "host_api": "^1.0.0",
+      "id": "org.mcpelevator/client-recipe",
+      "license": "MIT",
+      "owner_id": 363257414,
+      "reason": null,
+      "release_id": 463932098,
+      "repository": "mcpelevator/official-plugins",
+      "repository_id": 1478416954,
+      "reviewed_by": "mcpelevator/plugin-registry maintainers",
+      "runtime": "static",
+      "size": 243,
+      "status": "listed",
+      "summary": "Adds endpoint URL and token-placeholder fields to Add to client.",
+      "support": "https://github.com/mcpelevator/official-plugins/issues",
+      "tag": "client-recipe-v0.1.0",
+      "version": "0.1.0"
+    },
+    {
+      "advisory": null,
+      "asset_id": 814400431,
+      "asset_name": "plugin.mcpe.json",
+      "commit": "5b5633bfce2b9dffbc87e97df18e64510a6dfd48",
+      "contributions": [
+        "exposure.controller@1"
+      ],
+      "dependencies": {},
+      "digest": "0e6495f2ce92630093fe9915fc53859e12c1e7b336400aab523b9399b6fa75d1",
+      "grants": [
+        "registry.read",
+        "external.reconcile",
+        "credentials.bind",
+        "credentials.oauth",
+        "endpoints.declare",
+        "principals.match"
+      ],
+      "host_api": "^1.0.0",
+      "id": "org.mcpelevator/cloudflare",
+      "license": "MIT",
+      "owner_id": 363257414,
+      "reason": null,
+      "release_id": 463929233,
+      "repository": "mcpelevator/official-plugins",
+      "repository_id": 1478416954,
+      "reviewed_by": "mcpelevator/plugin-registry maintainers",
+      "runtime": "python",
+      "size": 40730,
+      "status": "listed",
+      "summary": "Manage Cloudflare Tunnel and Access for selected MCP servers and groups.",
+      "support": "https://github.com/pacnpal/mcpelevator-official-plugins/issues",
+      "tag": "cloudflare-v0.2.0",
+      "version": "0.2.0"
+    }
+  ],
   "schema_version": 1
 }

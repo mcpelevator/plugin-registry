@@ -1,0 +1,41 @@
+name: Discover submitted repository
+on:
+  issues:
+    types: [opened, edited]
+permissions:
+  contents: read
+jobs:
+  discover:
+    if: startsWith(github.event.issue.body, '### Publisher repository')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9
+        with:
+          enable-cache: false
+      - name: Discover public plugin manifests
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          input=$(jq -er '.issue.body | sub("^### Publisher repository\\s+";"")' "$GITHUB_EVENT_PATH")
+          tools/registry discover -- "$input" > "$RUNNER_TEMP/discovered.txt"
+      - name: Report discovery on the submission
+        if: success() || failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.issue.number }}
+          RESULT: ${{ job.status }}
+        run: |
+          if [[ "$RESULT" == success ]]; then
+            { echo 'Discovered the following plugin versions for maintainer review.'; echo; cat "$RUNNER_TEMP/discovered.txt"; } > "$RUNNER_TEMP/reply.md"
+          else
+            echo "Discovery could not complete. Check the public repository URL and YAML files one directory below the root. [Workflow log]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)" > "$RUNNER_TEMP/reply.md"
+          fi
+          gh issue comment "$NUMBER" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/reply.md"
