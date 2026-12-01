@@ -5,7 +5,7 @@
 :root{color-scheme:light dark;font:16px/1.55 system-ui}body{max-width:56rem;margin:4rem auto;padding:0 1.2rem}h1{font-size:clamp(2rem,6vw,3.5rem);line-height:1.06;margin-bottom:1rem}input{display:block;box-sizing:border-box;font:inherit;padding:.65rem;width:100%;margin:.4rem 0 1.5rem}article{border-top:1px solid #8888;padding:.7rem 0}h2{font-size:1.2rem}code{overflow-wrap:anywhere}a{color:light-dark(#145584,#8ccaff)}p{margin:.5rem 0}
 </style>
 <main><h1>mcpelevator plugin directory</h1>
-<p>Browse reviewed plugin versions. Select a plugin to read its YAML install manifest in the publisher’s repository.</p>
+<p>Browse reviewed plugins. Choose a version to see its permissions and package digest.</p>
 <p><a id="submit">Submit a repository</a> · <a href="v2/index.json">JSON index</a></p>
 <label for="search">Search by plugin, publisher, version or contribution</label><input id="search" type="search">
 <section id="results" aria-live="polite">Loading plugins…</section></main>
@@ -18,20 +18,57 @@ try {
  const response = await fetch('v2/index.json');
  if (!response.ok) throw Error();
  const {entries} = await response.json();
+ const selections = new Map();
+ function showRelease(container, r) {
+  const manifest = element('a','Current publisher manifest');
+  manifest.href = 'https://github.com/' + r.repository + '/blob/HEAD/' + r.path.split('/').map(encodeURIComponent).join('/');
+  const link = document.createElement('p');
+  link.append(manifest);
+  container.replaceChildren(element('p',r.summary),element('p','Publisher · ' + r.repository),
+   element('p','Reviewed by ' + r.reviewed_by),element('p','Host API ' + r.host_api + ' · ' + r.runtime + ' · ' + r.contributions.join(', ')),
+   element('p','Grants · ' + (r.grants.join(', ') || 'None')),element('code',r.digest),link);
+  if (r.status === 'withdrawn') {
+   container.append(element('p',r.reason ? 'Withdrawn · ' + r.reason : 'Withdrawn'));
+   if (typeof r.advisory === 'string' && r.advisory.startsWith('https://')) {
+    const advisory = element('a','Advisory');
+    advisory.href = r.advisory;
+    container.append(advisory);
+   }
+  }
+ }
  function render() {
   root.replaceChildren();
-  for (const r of entries.filter(r => [r.id,r.version,r.summary,r.repository,...r.contributions].join(' ').toLowerCase().includes(query.value.toLowerCase()))) {
-   const card = element('article',''), title = element('h2',''), link = element('a',r.id + ' · ' + r.version);
-   link.href = 'https://github.com/' + r.repository + '/blob/HEAD/' + r.path.split('/').map(encodeURIComponent).join('/');
-   title.append(link); card.append(title,element('p',r.summary),element('p','Publisher · ' + r.repository),element('p','Reviewed by ' + r.reviewed_by),element('p','Host API ' + r.host_api + ' · ' + r.runtime + ' · ' + r.contributions.join(', ')),element('p','Grants · ' + (r.grants.join(', ') || 'None')),element('code',r.digest));
-   if (r.status === 'withdrawn') {
-    card.append(element('p',r.reason ? 'Withdrawn · ' + r.reason : 'Withdrawn'));
-    if (typeof r.advisory === 'string' && r.advisory.startsWith('https://')) {
-     const advisory = element('a','Advisory');
-     advisory.href = r.advisory;
-     card.append(advisory);
+  const groups = new Map();
+  const term = query.value.trim().toLowerCase();
+  for (const r of entries) {
+   if (![r.id,r.version,r.summary,r.repository,...r.contributions].join(' ').toLowerCase().includes(term)) continue;
+   if (!groups.has(r.id)) groups.set(r.id, []);
+   groups.get(r.id).push(r);
+  }
+  for (const [id, releases] of groups) {
+   releases.sort((a,b) => b.version.localeCompare(a.version,'en',{numeric:true}));
+   const selected = releases.find(r => r.digest === selections.get(id)) ?? releases.find(r => r.status === 'listed') ?? releases[0];
+   const card = document.createElement('article');
+   const details = document.createElement('div');
+   card.append(element('h2',id));
+   if (releases.length > 1) {
+    const label = element('label','Version ');
+    const select = document.createElement('select');
+    for (const r of releases) {
+     const option = element('option',r.version + (r.status === 'withdrawn' ? ' · Withdrawn' : ''));
+     option.value = r.digest;
+     select.append(option);
     }
-   }
+    select.value = selected.digest;
+    select.addEventListener('change',() => {
+     selections.set(id,select.value);
+     showRelease(details,releases.find(r => r.digest === select.value));
+    });
+    label.append(select);
+    card.append(label);
+   } else card.append(element('p','Version ' + selected.version));
+   showRelease(details,selected);
+   card.append(details);
    root.append(card);
   }
   if (!root.childElementCount) root.textContent = 'No matching plugins.';
