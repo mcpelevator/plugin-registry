@@ -7,7 +7,7 @@
 <main><h1>mcpelevator plugin directory</h1>
 <p>Browse reviewed plugins. Choose a version to see its permissions and package digest.</p>
 <p><strong>YAML installer requirement:</strong> <a href="https://github.com/mcpelevator/mcpelevator/releases/tag/v1.11.1">MCP Elevator v1.11.1</a> introduced YAML plugin installation. That is the minimum for the format; individual plugin versions can require a newer gateway. v1.11.0 and earlier look for GitHub Release assets that are no longer available for the official plugins.</p>
-<p><a id="submit">Submit a repository</a> · <a href="v2/index.json">JSON index</a></p>
+<p><a id="submit">Submit a repository</a> · <a href="v3/index.json">JSON index</a></p>
 <label for="search">Search by plugin, publisher, version or contribution</label><input id="search" type="search">
 <section id="results" aria-live="polite">Loading plugins…</section></main>
 <script type="module">
@@ -16,16 +16,13 @@ const repository = location.pathname.split('/').filter(Boolean)[0] || 'mcpelevat
 document.querySelector('#submit').href = 'https://github.com/' + location.hostname.split('.')[0] + '/' + repository + '/issues/new?template=submit-release.yml';
 const element = (tag, value) => { const node = document.createElement(tag); node.textContent = value; return node; };
 try {
- const [index, sources] = await Promise.all(['v2/index.json', 'v2/sources.json'].map(async path => {
-  const response = await fetch(path);
-  if (!response.ok) throw Error();
-  return response.json();
- }));
- const {entries} = index;
+ const response = await fetch('v3/index.json');
+ if (!response.ok) throw Error();
+ const {entries} = await response.json();
  const selections = new Map();
  function showRelease(container, r) {
   const link = document.createElement('p');
-  const commit = sources[r.digest];
+  const commit = r.commit;
   if (/^[0-9a-f]{40}$/.test(commit)) {
    const manifest = element('a','Reviewed manifest');
    manifest.href = 'https://github.com/' + r.repository + '/blob/' + commit + '/' + r.path.split('/').map(encodeURIComponent).join('/');

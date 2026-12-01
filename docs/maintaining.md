@@ -15,6 +15,14 @@
 4. A separate reviewer checks the change and merges it. The published digest binds the review to the bytes inspected. Later commits on the publisher’s default branch leave the reviewed source link and installation pinned. The gateway still verifies the repository identity, package digest and metadata before staging.
 5. For an update, compare the previous version’s grants, runtime, dependencies and source. The scheduled update report finds newer versions and retains pending rows for unavailable publishers. Submit a new listing for each version.
 
+## Trust a publisher repository
+
+Review a change to `trusted-repositories.json` once to delegate publication for a namespace. Supply the public repository name, its numeric repository ID, the verified namespace, and a full `from_commit` on the default branch. Its owner must match the namespace claim in `publishers/`. Review that starting commit and the publisher’s merge protections before delegating. A trusted repository can introduce new plugins in its namespace. Existing delegations to other repositories take precedence.
+
+The Pages workflow reads the default branch’s first-parent history from that commit on each run. It uses Git objects and the same package parser as the installer. Each distinct plugin version gets its first publisher commit and digest. Multiple merges between runs are included, and a package change at an existing version fails the build. A previously recorded withdrawal takes precedence. Set `through_commit` to stop accepting future versions while retaining the trust history.
+
+The workflow runs on registry merges, on demand and every 15 minutes. GitHub can delay scheduled runs. The website and updated gateways both consume the published `v3/index.json` on the registry’s standard GitHub Pages site. A failed build leaves the previous deployment in place. Gateways require the catalog to match the registry’s current commit, so a change to trust or withdrawals takes effect before they stage another package. Version 2 clients continue to read the manually reviewed index in Git.
+
 ## Transfers and withdrawals
 
 A repository rename retains its numeric repository ID. For a transfer, verify the old and new owners through an independent public channel, review the new owner’s numeric ID and package delegation, then approve the changed claim in its own PR. Keep historical records intact. Gateways require an explicit administrator decision when the publisher identity changes. A plugin with a different qualified ID is a separate installation.

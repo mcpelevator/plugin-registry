@@ -9,11 +9,12 @@ import subprocess
 
 import httpx
 from app.plugins.distribution import (
-    SOURCE_COMMITS_PATH, Index as LegacyIndex, PublisherClaim, RepositoryIndex as Index,
+    PUBLISHED_INDEX_PATH, SOURCE_COMMITS_PATH, TRUSTED_REPOSITORIES_PATH, Index as LegacyIndex, PublishedIndex, PublisherClaim, RepositoryIndex as Index,
     RepositoryListing as Listing, SourceCommits,
 )
 from app.plugins.github import GitHub, INDEX_LIMIT, coordinates
 from fastapi import HTTPException
+from trusted_catalog import catalog, policies, validate_policy
 
 SCHEMAS = {"publisher": PublisherClaim, "listing": Listing, "index": Index, "sources": SourceCommits}
 
@@ -35,7 +36,7 @@ def git(*args):
 
 
 def records(revision=None):
-    paths = ("listings", "publishers", "v2/index.json", SOURCE_COMMITS_PATH)
+    paths = ("listings", "publishers", "v2/index.json", SOURCE_COMMITS_PATH, TRUSTED_REPOSITORIES_PATH)
     if revision:
         # No PR code, symlinks, filters, hooks, attributes or submodules run here.
         tree = git("ls-tree", "-r", "-l", "-z", revision, "--", *paths)
@@ -100,7 +101,9 @@ def updates(github, previous_report=""):
     else:
         return
     recorded = {(r.id, r.version) for r in index.entries}
-    publishers = sorted({r.repository for r in index.entries if r.status == "listed"})
+    trust = policies(records())
+    publishers = sorted({r.repository for r in index.entries if r.status == "listed"
+                         and (r.repository_id, r.id.split("/")[0]) not in trust})
     failed = []
     for repository in publishers:
         try:
@@ -113,7 +116,7 @@ def updates(github, previous_report=""):
                     print(line)
             continue
         for row in options.values():
-            if (row.id, row.version) not in recorded:
+            if (row.repository_id, row.id.split("/")[0]) not in trust and (row.id, row.version) not in recorded:
                 print(f"- {repository} · {row.id} · {row.version}")
     if failed:
         print("\nIncomplete scan. Previously reported versions are retained for these unavailable repositories:")
@@ -158,6 +161,7 @@ def prepare(github, url, plugin, commit=None):
 
 
 def build(files, previous, *, verify=False):
+    validate_policy(files, previous)
     claims = {}
     entries = []
     publishers = {}
@@ -174,7 +178,7 @@ def build(files, previous, *, verify=False):
     if previous.keys() - files.keys():
         raise ValueError("Retain historical release records and claims. Withdraw by status.")
     for path, data in sorted(files.items()):
-        if path.startswith("publishers/") or path in {"v2/index.json", SOURCE_COMMITS_PATH}:
+        if path.startswith("publishers/") or path in {"v2/index.json", SOURCE_COMMITS_PATH, TRUSTED_REPOSITORIES_PATH}:
             continue
         row = Listing.model_validate_json(data)
         if path != f"listings/{row.id}/{row.version}.json":
@@ -231,6 +235,8 @@ def main():
     scan_updates.add_argument("--previous-report", type=Path)
     cmd.add_parser("schemas")
     cmd.add_parser("generate")
+    publish = cmd.add_parser("publish")
+    publish.add_argument("registry", help="Registry repository that serves this directory")
     check = cmd.add_parser("check")
     check.add_argument("--base", required=True)
     check.add_argument("--candidate", required=True)
@@ -258,6 +264,21 @@ def main():
                 _, options = discover(github, args.repository)
                 for row in options.values():
                     print(f"{row.id} {row.version} ({row.path}) — {row.digest}")
+    elif args.action == "publish":
+        files = records("HEAD")
+        if build(files, files) != files["v2/index.json"]:
+            raise ValueError("Regenerate v2/index.json")
+        with api_client() as client:
+            github = GitHub(client)
+            registry, tag = coordinates(args.registry)
+            if tag:
+                raise ValueError("Enter a registry repository")
+            raw = github.published_index(registry, optional=True)
+            previous = PublishedIndex.model_validate_json(raw) if raw is not None else None
+            data = catalog(github, files, git("rev-parse", "HEAD").decode().strip(), previous)
+        output = Path("site") / PUBLISHED_INDEX_PATH
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_bytes(data)
     elif args.action == "generate":
         files = records()
         # Use committed history for owners who transferred a package since an older release.
@@ -271,11 +292,15 @@ def main():
         if git("diff", "--name-only", args.base, args.candidate, "--", "entries", "v1", "schema/v1"):
             raise ValueError("The version 1 archive is read-only. Submit version 2 listings.")
         files = records(args.candidate)
-        result = build(files, records(args.base), verify=True)
+        previous = records(args.base)
+        result = build(files, previous, verify=True)
         if not any(p.startswith("listings/") for p in files) and "v2/index.json" not in files:
             return
         if result != files.get("v2/index.json"):
             raise ValueError("Regenerate v2/index.json")
+        if files.get(TRUSTED_REPOSITORIES_PATH) != previous.get(TRUSTED_REPOSITORIES_PATH):
+            with api_client() as client:
+                catalog(GitHub(client), files, git("rev-parse", args.candidate).decode().strip())
         print("Validated package metadata, source history and deterministic index")
 
 
