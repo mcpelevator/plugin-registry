@@ -91,6 +91,17 @@ def discover(github, url, commit=None):
     return commit, options
 
 
+def published_catalog(github, registry=None):
+    if registry is None:
+        registry = os.environ.get("GITHUB_REPOSITORY") or git("remote", "get-url", "origin").decode().strip()
+        registry = registry.removeprefix("git@github.com:").removeprefix("ssh://git@github.com/").removesuffix(".git")
+    name, tag = coordinates(registry)
+    if tag:
+        raise ValueError("Enter a registry repository")
+    raw = github.published_index(name, optional=True)
+    return PublishedIndex.model_validate_json(raw) if raw is not None else None
+
+
 def updates(github, previous_report=""):
     path = Path("v2/index.json")
     if path.is_file():
@@ -101,11 +112,18 @@ def updates(github, previous_report=""):
     else:
         return
     recorded = {(r.id, r.version) for r in index.entries}
-    trust = policies(records())
-    publishers = sorted({r.repository for r in index.entries if r.status == "listed"
-                         and (r.repository_id, r.id.split("/")[0]) not in trust})
+    rules = policies(records())
+    active = {key for key, rule in rules.items() if not rule.through_commit}
+    publishers = {r.repository for r in index.entries if r.status == "listed"
+                  and (r.repository_id, r.id.split("/")[0]) not in active}
+    frozen = [rule for rule in rules.values() if rule.through_commit]
+    if frozen:
+        publishers.update(rule.repository for rule in frozen)
+        published = published_catalog(github)
+        if published:
+            recorded.update((r.id, r.version) for r in published.entries)
     failed = []
-    for repository in publishers:
+    for repository in sorted(publishers):
         try:
             _, options = discover(github, repository)
         except (ValueError, HTTPException, httpx.HTTPError) as exc:
@@ -116,7 +134,7 @@ def updates(github, previous_report=""):
                     print(line)
             continue
         for row in options.values():
-            if (row.repository_id, row.id.split("/")[0]) not in trust and (row.id, row.version) not in recorded:
+            if (row.repository_id, row.id.split("/")[0]) not in active and (row.id, row.version) not in recorded:
                 print(f"- {repository} · {row.id} · {row.version}")
     if failed:
         print("\nIncomplete scan. Previously reported versions are retained for these unavailable repositories:")
@@ -132,9 +150,17 @@ def prepare(github, url, plugin, commit=None):
     files = records()
     proposed = dict(files)
     commits = SourceCommits.model_validate_json(files.get(SOURCE_COMMITS_PATH, b"{}")).root
+    published = published_catalog(github) if policies(files) else None
+    by_digest = {r.digest: r for r in published.entries} if published else {}
     for row in rows:
+        original = by_digest.get(row.digest)
+        if original and (original.id, original.repository_id, original.owner_id) == (row.id, row.repository_id, row.owner_id):
+            row = Listing(**{k: getattr(original, k) for k in Listing.model_fields if k != "reviewed_by"},
+                          reviewed_by=reviewer())
+            commits.setdefault(row.digest, original.commit)
+        else:
+            commits.setdefault(row.digest, commit)
         path = f"listings/{row.id}/{row.version}.json"
-        commits.setdefault(row.digest, commit)
         if path in files:
             old = Listing.model_validate_json(files[path])
             if old.repository_id != row.repository_id or old.digest != row.digest:
@@ -215,7 +241,9 @@ def build(files, previous, *, verify=False):
                     publishers[key] = publisher_packages(GitHub(client), *key)
             actual = publishers[key].get(row.id)
             # Status, advisories and reviewer belong to the registry.
-            local_fields = {"status", "reason", "advisory", "reviewed_by"} if old else set()
+            local_fields = {"status", "reason", "advisory"}
+            if old:
+                local_fields.add("reviewed_by")
             if actual is None or actual.model_dump(exclude=local_fields) != row.model_dump(exclude=local_fields):
                 raise ValueError(f"Publisher YAML, package bytes or derived metadata differ: {path}")
         entries.append(row)
@@ -270,11 +298,7 @@ def main():
             raise ValueError("Regenerate v2/index.json")
         with api_client() as client:
             github = GitHub(client)
-            registry, tag = coordinates(args.registry)
-            if tag:
-                raise ValueError("Enter a registry repository")
-            raw = github.published_index(registry, optional=True)
-            previous = PublishedIndex.model_validate_json(raw) if raw is not None else None
+            previous = published_catalog(github, args.registry)
             data = catalog(github, files, git("rev-parse", "HEAD").decode().strip(), previous)
         output = Path("site") / PUBLISHED_INDEX_PATH
         output.parent.mkdir(parents=True, exist_ok=True)
@@ -298,9 +322,10 @@ def main():
             return
         if result != files.get("v2/index.json"):
             raise ValueError("Regenerate v2/index.json")
-        if files.get(TRUSTED_REPOSITORIES_PATH) != previous.get(TRUSTED_REPOSITORIES_PATH):
+        if TRUSTED_REPOSITORIES_PATH in files and files != previous:
             with api_client() as client:
-                catalog(GitHub(client), files, git("rev-parse", args.candidate).decode().strip())
+                github = GitHub(client)
+                catalog(github, files, git("rev-parse", args.candidate).decode().strip(), published_catalog(github))
         print("Validated package metadata, source history and deterministic index")
 
 

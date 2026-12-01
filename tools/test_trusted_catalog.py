@@ -4,9 +4,30 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from app.plugins.distribution import PublisherClaim
+from app.plugins.distribution import PinnedListing, PublisherClaim
 from trusted_catalog import TrustedRepository, add_history, check_history, validate_policy
 from types import SimpleNamespace
+from unittest.mock import patch
+from contextlib import chdir, redirect_stdout
+from io import StringIO
+import registry
+
+
+def registry_inputs():
+    row = registry.Listing(id="org.example/sample", version="1.0.0", host_api="^1.0.0",
+                           contributions=["client.recipe@1"], grants=[], dependencies={}, runtime="static",
+                           repository="example/packages", repository_id=3, owner_id=2, path="sample/plugin.yml",
+                           digest="f" * 64, size=123, summary="Sample", license="MIT", support="https://example.org",
+                           status="listed", reviewed_by=registry.reviewer())
+    files = {
+        "v2/index.json": registry.encoded({"schema_version": 2, "entries": [row.model_dump()]}),
+        "v2/sources.json": registry.encoded({row.digest: "a" * 40}),
+        "publishers/org.example.json": registry.encoded({"namespace": "org.example", "owner_id": 2,
+                                                       "packages": {"sample": 3}}),
+        "trusted-repositories.json": registry.encoded([{"repository": row.repository, "repository_id": 3,
+                                                     "namespace": "org.example", "from_commit": "a" * 40}]),
+    }
+    return files, row
 
 
 class TrustedCatalogTest(unittest.TestCase):
@@ -62,6 +83,64 @@ class TrustedCatalogTest(unittest.TestCase):
             third = publish("0.3.2")
             add_history(entries, trust, claim, repo, root, third)
             self.assertEqual([r.commit for r in entries.values()], [first, second, third])
+
+    def test_transfer_and_withdrawal_preserve_original_automatic_publication(self):
+        files, _ = registry_inputs()
+        index = json.loads(files["v2/index.json"])
+        row = index["entries"].pop()
+        original = PinnedListing(**row, commit="a" * 40, publisher_trusted=True)
+        previous = registry.PublishedIndex(schema_version=3, registry_commit="c" * 40, entries=[original])
+        files["v2/index.json"] = registry.encoded(index)
+        rule = json.loads(files["trusted-repositories.json"])[0]
+        repo = {"full_name": rule["repository"], "id": rule["repository_id"], "owner": {"id": row["owner_id"]}}
+        claim_path = "publishers/org.example.json"
+        claim = json.loads(files[claim_path])
+        claim["packages"]["sample"] = 999
+        files[claim_path] = registry.encoded(claim)
+        with patch('trusted_catalog.git_objects'), patch('trusted_catalog.history', return_value=[rule["from_commit"]]), \
+             patch('trusted_catalog.packages_at', return_value={row["id"]: (original, b"", {})}):
+            github = SimpleNamespace(repository=lambda name: repo, default_commit=lambda repo: rule["from_commit"])
+            out = registry.PublishedIndex.model_validate_json(registry.catalog(github, files, "d" * 40, previous))
+            self.assertIn(original, out.entries)
+            row.update(status="withdrawn", reason="retired", advisory="https://example.org/advisory")
+            index["entries"].append(row)
+            files["v2/index.json"] = registry.encoded(index)
+            pins = json.loads(files[registry.SOURCE_COMMITS_PATH])
+            pins[row["digest"]] = "b" * 40
+            files[registry.SOURCE_COMMITS_PATH] = registry.encoded(pins)
+            out = registry.PublishedIndex.model_validate_json(registry.catalog(github, files, "d" * 40, previous))
+            withdrawal = next(r for r in out.entries if r.digest == original.digest)
+            self.assertEqual((withdrawal.commit, withdrawal.status), (original.commit, "withdrawn"))
+
+    def test_ended_trust_returns_publisher_to_manual_review(self):
+        files, row = registry_inputs()
+        rules = json.loads(files["trusted-repositories.json"])
+        rules[0]["through_commit"] = rules[0]["from_commit"]
+        files["trusted-repositories.json"] = registry.encoded(rules)
+        newer = row.model_copy(update={"version": "9.9.9"})
+        output = StringIO()
+        with tempfile.TemporaryDirectory() as temp, chdir(temp):
+            Path("v2").mkdir()
+            Path("v2/index.json").write_bytes(files["v2/index.json"])
+            with patch.object(registry, "records", return_value=files), patch.object(registry, "published_catalog", return_value=None), \
+                 patch.object(registry, "discover", return_value=("a" * 40, {newer.id: newer})), redirect_stdout(output):
+                registry.updates(None)
+        self.assertIn(newer.version, output.getvalue())
+
+    def test_recording_an_automatic_release_reuses_its_original_commit(self):
+        files, row = registry_inputs()
+        files["v2/index.json"] = registry.encoded({"schema_version": 2, "entries": []})
+        files["v2/sources.json"] = b"{}"
+        original = PinnedListing(**row.model_dump(), commit="a" * 40, publisher_trusted=True)
+        with tempfile.TemporaryDirectory() as temp, chdir(temp):
+            for path, data in files.items():
+                dest = Path(path)
+                dest.parent.mkdir(exist_ok=True, parents=True)
+                dest.write_bytes(data)
+            with patch.object(registry, "discover", return_value=("b" * 40, {row.id: row})), \
+                 patch.object(registry, "published_catalog", return_value=SimpleNamespace(entries=[original])):
+                registry.prepare(None, row.repository, None)
+            self.assertEqual(json.loads(Path("v2/sources.json").read_bytes()), {row.digest: original.commit})
 
     def test_stop_trusting_future_releases_preserves_history(self):
         start, end = "a" * 40, "b" * 40

@@ -86,13 +86,13 @@ def add_history(entries, rule, claim, repo, directory, tip):
             if namespace != rule.namespace:
                 continue
             if claim.packages.get(name, repo["id"]) != repo["id"]:
-                raise ValueError(f"Package is delegated to a different repository: {identity}")
+                continue  # Prior publications keep their origin. Only the current delegate can add versions.
             key = identity, pkg.version
             old = entries.get(key)
             if old:
                 if (old.owner_id, old.repository_id) != (pkg.owner_id, pkg.repository_id):
                     raise ValueError(f"Another publisher owns {identity} {pkg.version}")
-                if old.digest != pkg.digest and commit == tip:
+                if old.digest != pkg.digest and commit == tip and old.status != "withdrawn":
                     raise ValueError(f"Published package changed at {identity} {pkg.version}; bump the YAML version")
                 # A later version bump can recover from an intermediate unversioned edit.
                 # The original bytes, commit and withdrawal always win.
@@ -115,9 +115,20 @@ def catalog(github, files, registry_commit, previous=None):
     reviewed = RepositoryIndex.model_validate_json(files["v2/index.json"])
     sources = SourceCommits.model_validate_json(files[SOURCE_COMMITS_PATH]).root
     entries = {(r.id, r.version): PinnedListing(**r.model_dump(), commit=sources[r.digest]) for r in reviewed.entries}
+    if previous is not None:
+        for old in previous.entries:
+            key = old.id, old.version
+            row = entries.get(key)
+            if row is None and old.publisher_trusted:
+                entries[key] = old
+            elif row is not None and row.digest == old.digest:
+                # Materializing a withdrawal or manual review retains its first published pin.
+                entries[key] = row.model_copy(update={"commit": old.commit})
     for rule in policies(files).values():
         claim = PublisherClaim.model_validate_json(files[f"publishers/{rule.namespace}.json"])
         repo = github.repository(rule.repository.lower())
+        if rule.through_commit and previous is not None and repo["owner"]["id"] != claim.owner_id:
+            continue  # A later namespace transfer cannot delegate new releases to the former publisher.
         tip = rule.through_commit or github.default_commit(repo)
         with tempfile.TemporaryDirectory() as directory:
             git_objects(directory, "init", "--bare", "--quiet")
