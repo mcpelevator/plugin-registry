@@ -28,6 +28,9 @@ try {
   container.replaceChildren(element('p',r.summary),element('p','Publisher · ' + r.repository),
    element('p','Reviewed by ' + r.reviewed_by),element('p','Host API ' + r.host_api + ' · ' + r.runtime + ' · ' + r.contributions.join(', ')),
    element('p','Grants · ' + (r.grants.join(', ') || 'None')),element('code',r.digest),link);
+  if (r.id === 'org.mcpelevator/cloudflare' && r.version === '0.3.0' && r.status === 'listed') {
+   container.append(element('p','Compatibility: Cloudflare 0.3.0 does not install on MCP Elevator v1.11.1. It requires a gateway with the newer controller setup support.'));
+  }
   if (r.status === 'withdrawn') {
    container.append(element('p',r.reason ? 'Withdrawn · ' + r.reason : 'Withdrawn'));
    if (typeof r.advisory === 'string' && r.advisory.startsWith('https://')) {
