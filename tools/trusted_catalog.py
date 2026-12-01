@@ -115,17 +115,25 @@ def catalog(github, files, registry_commit, previous=None):
     reviewed = RepositoryIndex.model_validate_json(files["v2/index.json"])
     sources = SourceCommits.model_validate_json(files[SOURCE_COMMITS_PATH]).root
     entries = {(r.id, r.version): PinnedListing(**r.model_dump(), commit=sources[r.digest]) for r in reviewed.entries}
+    rules = policies(files).values()
+    claims = {rule.namespace: PublisherClaim.model_validate_json(files[f"publishers/{rule.namespace}.json"])
+              for rule in rules}
     if previous is not None:
         for old in previous.entries:
             key = old.id, old.version
             row = entries.get(key)
             if row is None and old.publisher_trusted:
-                entries[key] = old
+                namespace, name = old.id.split("/")
+                claim = claims.get(namespace)
+                if claim and (claim.owner_id != old.owner_id or
+                              claim.packages.get(name, old.repository_id) != old.repository_id):
+                    # Replay active grants. Only a reviewed transfer needs its former publisher's row.
+                    entries[key] = old
             elif row is not None and row.digest == old.digest:
                 # Materializing a withdrawal or manual review retains its first published pin.
                 entries[key] = row.model_copy(update={"commit": old.commit})
-    for rule in policies(files).values():
-        claim = PublisherClaim.model_validate_json(files[f"publishers/{rule.namespace}.json"])
+    for rule in rules:
+        claim = claims[rule.namespace]
         repo = github.repository(rule.repository.lower())
         if rule.through_commit and previous is not None and repo["owner"]["id"] != claim.owner_id:
             continue  # A later namespace transfer cannot delegate new releases to the former publisher.

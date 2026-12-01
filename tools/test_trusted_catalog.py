@@ -1,4 +1,5 @@
 import json
+import os
 import subprocess
 import tempfile
 import unittest
@@ -83,6 +84,43 @@ class TrustedCatalogTest(unittest.TestCase):
             third = publish("0.3.2")
             add_history(entries, trust, claim, repo, root, third)
             self.assertEqual([r.commit for r in entries.values()], [first, second, third])
+
+    def test_catalog_requires_active_publishers_to_retain_published_history(self):
+        files, row = registry_inputs()
+        files["v2/index.json"] = registry.encoded({"schema_version": 2, "entries": []})
+        files["v2/sources.json"] = b"{}"
+        with tempfile.TemporaryDirectory() as folder:
+            def git(*args):
+                return subprocess.check_output(["git", "-C", folder, *args], text=True).strip()
+
+            git("init", "-q", "-b", "main")
+            git("config", "user.name", "Test")
+            git("config", "user.email", "test@example.org")
+            git("commit", "-qm", "Start publication", "--allow-empty")
+            start = git("rev-parse", "HEAD")
+            manifest = Path(folder) / row.path
+            manifest.parent.mkdir()
+            manifest.write_bytes(registry.encoded({
+                "namespace": "org.example", "name": "sample", "version": "1.0.0",
+                "summary": "Sample", "license": "MIT", "support": "https://example.org",
+                "manifest": {"kind": "client.recipe@1", "urlField": "url", "credentialField": "token"},
+            }))
+            git("add", row.path)
+            git("commit", "-qm", "Publish sample")
+            release = git("rev-parse", "HEAD")
+            rule = json.loads(files["trusted-repositories.json"])[0]
+            files["trusted-repositories.json"] = registry.encoded([{**rule, "from_commit": start}])
+            repo = {"full_name": row.repository, "id": row.repository_id, "owner": {"id": row.owner_id}}
+            tip = release
+            github = SimpleNamespace(repository=lambda name: repo, default_commit=lambda repo: tip)
+            with patch.dict(os.environ, {"GIT_CONFIG_COUNT": "1",
+                                         "GIT_CONFIG_KEY_0": f"url.{Path(folder).as_uri()}.insteadOf",
+                                         "GIT_CONFIG_VALUE_0": f"https://github.com/{row.repository}.git"}):
+                previous = registry.PublishedIndex.model_validate_json(registry.catalog(github, files, "c" * 40))
+                self.assertEqual([(r.version, r.commit) for r in previous.entries], [("1.0.0", release)])
+                tip = start
+                with self.assertRaisesRegex(ValueError, "Published history changed"):
+                    registry.catalog(github, files, "d" * 40, previous)
 
     def test_transfer_and_withdrawal_preserve_original_automatic_publication(self):
         files, _ = registry_inputs()
