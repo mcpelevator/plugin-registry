@@ -37,4 +37,4 @@ The first six fields identify and describe the plugin. The `manifest` object dec
 
 ## Update
 
-Edit one plugin’s files, increase its own YAML version and merge the change. Submit the same URL. Previously listed publishers are also checked for updates. A changed package at the same version is rejected. A reviewed listing can be installed while the publisher still serves matching bytes for that version. The gateway keeps locally verified versions for rollback. [Maintainer and administrator guide](docs/maintaining.md)
+Edit one plugin’s files, increase its own YAML version and merge the change. Submit the same URL. Previously listed publishers are also checked for updates. A changed package at the same version is rejected. The directory links each reviewed version to its publisher commit. Gateways with source-pin support fetch the manifest and its referenced files at that commit and verify the reviewed package digest. The gateway keeps locally verified versions for rollback. [Maintainer and administrator guide](docs/maintaining.md)

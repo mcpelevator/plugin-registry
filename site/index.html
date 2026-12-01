@@ -16,15 +16,23 @@ const repository = location.pathname.split('/').filter(Boolean)[0] || 'mcpelevat
 document.querySelector('#submit').href = 'https://github.com/' + location.hostname.split('.')[0] + '/' + repository + '/issues/new?template=submit-release.yml';
 const element = (tag, value) => { const node = document.createElement(tag); node.textContent = value; return node; };
 try {
- const response = await fetch('v2/index.json');
- if (!response.ok) throw Error();
- const {entries} = await response.json();
+ const [index, sources] = await Promise.all(['v2/index.json', 'v2/sources.json'].map(async path => {
+  const response = await fetch(path);
+  if (!response.ok) throw Error();
+  return response.json();
+ }));
+ const {entries} = index;
  const selections = new Map();
  function showRelease(container, r) {
-  const manifest = element('a','Current publisher manifest');
-  manifest.href = 'https://github.com/' + r.repository + '/blob/HEAD/' + r.path.split('/').map(encodeURIComponent).join('/');
   const link = document.createElement('p');
-  link.append(manifest);
+  const commit = sources[r.digest];
+  if (/^[0-9a-f]{40}$/.test(commit)) {
+   const manifest = element('a','Reviewed manifest');
+   manifest.href = 'https://github.com/' + r.repository + '/blob/' + commit + '/' + r.path.split('/').map(encodeURIComponent).join('/');
+   link.append(manifest);
+  } else {
+   link.textContent = 'Reviewed source unavailable';
+  }
   container.replaceChildren(element('p',r.summary),element('p','Publisher · ' + r.repository),
    element('p','Reviewed by ' + r.reviewed_by),element('p','Host API ' + r.host_api + ' · ' + r.runtime + ' · ' + r.contributions.join(', ')),
    element('p','Grants · ' + (r.grants.join(', ') || 'None')),element('code',r.digest),link);

@@ -8,11 +8,14 @@ from pathlib import Path
 import subprocess
 
 import httpx
-from app.plugins.distribution import Index as LegacyIndex, RepositoryIndex as Index, RepositoryListing as Listing, PublisherClaim
+from app.plugins.distribution import (
+    SOURCE_COMMITS_PATH, Index as LegacyIndex, PublisherClaim, RepositoryIndex as Index,
+    RepositoryListing as Listing, SourceCommits,
+)
 from app.plugins.github import GitHub, INDEX_LIMIT, coordinates
 from fastapi import HTTPException
 
-SCHEMAS = {"publisher": PublisherClaim, "listing": Listing, "index": Index}
+SCHEMAS = {"publisher": PublisherClaim, "listing": Listing, "index": Index, "sources": SourceCommits}
 
 
 def api_client():
@@ -32,7 +35,7 @@ def git(*args):
 
 
 def records(revision=None):
-    paths = ("listings", "publishers", "v2/index.json")
+    paths = ("listings", "publishers", "v2/index.json", SOURCE_COMMITS_PATH)
     if revision:
         # No PR code, symlinks, filters, hooks, attributes or submodules run here.
         tree = git("ls-tree", "-r", "-l", "-z", revision, "--", *paths)
@@ -57,14 +60,14 @@ def records(revision=None):
                 raise ValueError("Registry files must be regular files")
             if p.is_file():
                 files[p.as_posix()] = p.read_bytes()
-    index = Path(paths[2])
-    if index.exists():
-        files[paths[2]] = index.read_bytes()
+    for path in paths[2:]:
+        if Path(path).is_file():
+            files[path] = Path(path).read_bytes()
     return files
 
 
-def publisher_packages(github, repository):
-    packages = github.folder_packages(repository)
+def publisher_packages(github, repository, commit):
+    packages = github.folder_packages(repository, commit=commit)
     return {
         identity: Listing(**package.model_dump(), **metadata, status="listed", reviewed_by=reviewer())
         for identity, (package, _, metadata) in packages.items()
@@ -75,14 +78,16 @@ def reviewer():
     return Path(__file__).with_name("reviewer").read_text().strip()
 
 
-def discover(github, url):
+def discover(github, url, commit=None):
     repo, tag = coordinates(url)
     if tag:
         raise ValueError("Enter a public publisher repository")
-    options = publisher_packages(github, repo)
+    if commit is None:
+        commit = github.default_commit(github.repository(repo))
+    options = publisher_packages(github, repo, commit)
     if not options:
         raise ValueError("No plugin YAML found one directory below the repository root")
-    return repo, options
+    return commit, options
 
 
 def updates(github, previous_report=""):
@@ -116,15 +121,17 @@ def updates(github, previous_report=""):
             print(f"- {repository}")
 
 
-def prepare(github, url, plugin):
-    repository, options = discover(github, url)
+def prepare(github, url, plugin, commit=None):
+    commit, options = discover(github, url, commit)
     rows = [row for row in options.values() if not plugin or row.id.split("/")[1] == plugin]
     if not rows:
         raise ValueError("Selected plugin was not discovered")
     files = records()
     proposed = dict(files)
+    commits = SourceCommits.model_validate_json(files.get(SOURCE_COMMITS_PATH, b"{}")).root
     for row in rows:
         path = f"listings/{row.id}/{row.version}.json"
+        commits.setdefault(row.digest, commit)
         if path in files:
             old = Listing.model_validate_json(files[path])
             if old.repository_id != row.repository_id or old.digest != row.digest:
@@ -140,6 +147,7 @@ def prepare(github, url, plugin):
         claim["packages"][name] = row.repository_id
         proposed[claim_path] = encoded(claim)
         proposed[path] = encoded(row.model_dump())
+    proposed[SOURCE_COMMITS_PATH] = encoded(commits)
     proposed["v2/index.json"] = build(proposed, files)
     for path, value in proposed.items():
         if files.get(path) != value:
@@ -153,6 +161,10 @@ def build(files, previous, *, verify=False):
     claims = {}
     entries = []
     publishers = {}
+    commits = SourceCommits.model_validate_json(files.get(SOURCE_COMMITS_PATH, b"{}")).root
+    old_commits = SourceCommits.model_validate_json(previous.get(SOURCE_COMMITS_PATH, b"{}")).root
+    if any(commits.get(digest) != commit for digest, commit in old_commits.items()):
+        raise ValueError("Retain the reviewed source commit for each package digest")
     for path, data in sorted(files.items()):
         if path.startswith("publishers/"):
             claim = PublisherClaim.model_validate_json(data)
@@ -162,7 +174,7 @@ def build(files, previous, *, verify=False):
     if previous.keys() - files.keys():
         raise ValueError("Retain historical release records and claims. Withdraw by status.")
     for path, data in sorted(files.items()):
-        if path.startswith("publishers/") or path == "v2/index.json":
+        if path.startswith("publishers/") or path in {"v2/index.json", SOURCE_COMMITS_PATH}:
             continue
         row = Listing.model_validate_json(data)
         if path != f"listings/{row.id}/{row.version}.json":
@@ -185,19 +197,26 @@ def build(files, previous, *, verify=False):
                 raise ValueError("Personal namespace must match the GitHub owner")
             if namespace in {"org.mcpelevator", "mcpelevator"} and row.owner_id != 363257414:
                 raise ValueError("Project namespace is reserved")
-            if verify:
-                if row.repository not in publishers:
-                    with api_client() as client:
-                        publishers[row.repository] = publisher_packages(GitHub(client), row.repository)
-                actual = publishers[row.repository].get(row.id)
-                if actual != row:
-                    raise ValueError(f"Publisher YAML, package bytes or derived metadata differ: {path}")
             old_versions = [Listing.model_validate_json(v) for k, v in previous.items()
                             if k.startswith(f"listings/{row.id}/")]
             if old_versions:
                 latest = max(old_versions, key=lambda r: tuple(map(int, r.version.split("."))))
                 print(f"{row.id} grants added {sorted(set(row.grants) - set(latest.grants))}; removed {sorted(set(latest.grants) - set(row.grants))}")
+        if row.digest not in commits:
+            raise ValueError(f"Missing reviewed source commit: {path}")
+        if verify and (not old or row.digest not in old_commits):
+            key = row.repository, commits[row.digest]
+            if key not in publishers:
+                with api_client() as client:
+                    publishers[key] = publisher_packages(GitHub(client), *key)
+            actual = publishers[key].get(row.id)
+            # Status, advisories and reviewer belong to the registry.
+            local_fields = {"status", "reason", "advisory", "reviewed_by"} if old else set()
+            if actual is None or actual.model_dump(exclude=local_fields) != row.model_dump(exclude=local_fields):
+                raise ValueError(f"Publisher YAML, package bytes or derived metadata differ: {path}")
         entries.append(row)
+    if set(commits) != {row.digest for row in entries}:
+        raise ValueError("Source commits must correspond to listed package digests")
     index = Index(schema_version=2, entries=sorted(entries, key=lambda r: (r.id, tuple(map(int, r.version.split("."))))))
     result = encoded(index.model_dump())
     if len(result) > INDEX_LIMIT:
@@ -217,6 +236,7 @@ def main():
     check.add_argument("--candidate", required=True)
     submit = cmd.add_parser("record")
     submit.add_argument("repository")
+    submit.add_argument("--commit", help="Review a specific full publisher commit SHA")
     submit.add_argument("--plugin", help="Limit the proposed listing to one discovered plugin")
     scan = cmd.add_parser("discover")
     scan.add_argument("repository")
@@ -233,7 +253,7 @@ def main():
             if args.action == "updates":
                 updates(github, args.previous_report.read_text() if args.previous_report else "")
             elif args.action == "record":
-                prepare(github, args.repository, args.plugin)
+                prepare(github, args.repository, args.plugin, args.commit)
             else:
                 _, options = discover(github, args.repository)
                 for row in options.values():
