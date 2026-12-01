@@ -90,9 +90,13 @@ def add_history(entries, rule, claim, repo, directory, tip):
             key = identity, pkg.version
             old = entries.get(key)
             if old:
-                if (old.digest, old.owner_id, old.repository_id) != (pkg.digest, pkg.owner_id, pkg.repository_id):
-                    raise ValueError(f"Published package changed at {identity} {pkg.version}")
-                continue  # Keep the first commit and any registry withdrawal.
+                if (old.owner_id, old.repository_id) != (pkg.owner_id, pkg.repository_id):
+                    raise ValueError(f"Another publisher owns {identity} {pkg.version}")
+                if old.digest != pkg.digest and commit == tip:
+                    raise ValueError(f"Published package changed at {identity} {pkg.version}; bump the YAML version")
+                # A later version bump can recover from an intermediate unversioned edit.
+                # The original bytes, commit and withdrawal always win.
+                continue
             entries[key] = PinnedListing(**pkg.model_dump(), **metadata, commit=commit, status="listed",
                                          publisher_trusted=True, reviewed_by=f"{repo['full_name']} (trusted publisher)")
 

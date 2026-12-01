@@ -59,6 +59,9 @@ class TrustedCatalogTest(unittest.TestCase):
             changed = publish("0.3.1")
             with self.assertRaisesRegex(ValueError, "Published package changed"):
                 add_history(entries, trust, claim, repo, root, changed)
+            third = publish("0.3.2")
+            add_history(entries, trust, claim, repo, root, third)
+            self.assertEqual([r.commit for r in entries.values()], [first, second, third])
 
     def test_stop_trusting_future_releases_preserves_history(self):
         start, end = "a" * 40, "b" * 40
