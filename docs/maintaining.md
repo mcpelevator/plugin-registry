@@ -1,68 +1,30 @@
-# Maintain a plugin registry
+# Maintain a YAML plugin registry
 
-## From submission to reviewed listing
+## Set up GitHub
 
-1. A publisher submits a repository URL through a GitHub issue or opens a PR with the claim, version record and index. For an issue, inspect the request, create a branch in your own trusted registry checkout, and follow the [self-service PR steps](../CONTRIBUTING.md#prepare-a-listing-pr-yourself) on the publisher's behalf. Link the issue and the listing PR. An issue alone does not publish a listing.
-2. Establish who controls the namespace. Check the submitting GitHub account for a personal namespace, or obtain a public confirmation from an organization owner for an organization namespace. For a reverse-domain claim, record independent evidence of control. Compare the numeric owner and repository IDs with GitHub and the existing per-package delegation. Multiple package names can delegate to one repository ID. The publisher repository and registry repository may also have the same ID. The project namespaces `mcpelevator` and `org.mcpelevator` are reserved.
-3. Inspect the tagged source, license, support channel and packed JSON, including any embedded executable source. Verify the tag target, asset ID, size and digest. Compare the requested grants, runtime, dependency versions and contribution types with the previous release. A static client recipe renders data. Executable workers and setup commands run with the gateway's OS identity. Record the findings and actual reviewing maintainer in the PR. The listing's `reviewed_by` names the accepting registry reviewer or team.
-4. Require **Validate registry** on the proposed change and review its diff. The read-only PR workflow checks out the trusted base branch and reads proposed data through Git blobs. For a new release it resolves the publisher's immutable tag and downloads and inspects the exact asset. Publisher builds and tests belong in the publisher repository. The registry compares its generated index with the proposed index.
-5. Merge the reviewed PR. The gateway fetches `v1/index.json` at the registry default branch's resolved commit. The separate Pages workflow publishes the same index and the search interface. For a production check, search the directory for the release, then stage it on a clean gateway and compare its SHA-256 and grants with the entry.
+1. Create a public repository from this registry’s code. Set your team’s name in `tools/reviewer`, set `.github/CODEOWNERS` to your maintainers and replace the example listings and ownership delegations with your own. Keep the version 2 index at `v2/index.json`.
+2. Under **Settings → Pages → Build and deployment → Source**, choose **GitHub Actions**. The Pages workflow publishes the search directory and a copy of the index after a merge to `main`. For a different default branch, update the branch in the workflow.
+3. Under **Settings → Rules → Rulesets**, protect your default branch. Require a pull request, review by a code owner, and the **Validate registry** status check. Keep the validation job’s token read-only. Its verifier comes from the trusted base and reads the proposed records as Git blobs. Publisher workers are inspected as text.
+4. Administrators can paste your repository URL into **Settings → Plugins → Add registry**. Gateways show the publisher and the reviewing registry separately.
 
-### Updates, transfers and withdrawals
+## Review a submission
 
-The daily **Find publisher updates** workflow rescans publishers with listed YAML releases and opens or updates one review queue issue. Run it manually from Actions, or run `tools/registry updates` locally. Each new version still requires a listing PR. Keep one historical record per plugin version. For an update, review the new record and compare grants, dependencies and runtime with the old one. For a change of owner or delegated repository, review the claim change separately. Obtain public confirmation from both owners or document the recovery evidence, verify numeric IDs and retain the provenance on all previous release records. A GitHub rename and an ownership transfer have different implications. Numeric IDs help distinguish them.
+1. Run `tools/registry discover OWNER/REPO`. Confirm the author controls the GitHub account for an `io.github.<owner>` namespace. For an organization or domain namespace, obtain public confirmation from its owner. Record the numeric owner and repository delegation under `publishers/`. The official namespace belongs to the mcpelevator organization.
+2. Open each YAML file and the files it references. Review its license, support contact, requested grants, dependencies, setup fields and implementation. A worker runs with the gateway OS identity after local approval.
+3. Run `tools/registry record OWNER/REPO`, optionally adding `--plugin NAME`. It builds the same SDK package that direct installation stages and records the inspected metadata and digest. Inspect the diff under `listings/`, the publisher claim and the generated index. Record the ownership evidence and review findings in the PR.
+4. A separate reviewer checks the change and merges it. The published digest binds the review to the bytes inspected. If the publisher edits that version before installation, the gateway asks the administrator to refresh and review an available version.
+5. For an update, compare the previous version’s grants, runtime, dependencies and source. The scheduled update report finds newer versions and retains pending rows for unavailable publishers. Submit a new listing for each version.
 
-For a compromised release, preserve the record and digest. Set its status to `withdrawn`, give a reason and a public advisory URL, regenerate the index and merge the reviewed withdrawal. Gateways learn the advisory on refresh. Operators decide how to disable or replace an installed release. [Incident reporting and withdrawal](../SECURITY.md)
+## Transfers and withdrawals
 
-The first two immutable releases from `mcpelevator/official-plugins` were built before the one-directory layout was adopted. Their archived manifests are read at their original paths when verifying those two exact assets. Repository discovery and new listings use YAML in immediate subdirectories.
+A repository rename retains its numeric repository ID. For a transfer, verify the old and new owners through an independent public channel, review the new owner’s numeric ID and package delegation, then approve the changed claim in its own PR. Keep historical records intact. Gateways require an explicit administrator decision when the publisher identity changes. A plugin with a different qualified ID is a separate installation.
 
-## What each version or digest identifies
+To withdraw a compromised version, set its listing status to `withdrawn`, supply a reason and an HTTPS advisory, run `tools/registry generate`, then review and merge. Keep its digest in the index. Inform affected administrators through the advisory. They can disable the affected plugin and restore a previously verified local copy. Withdrawals are permanent.
 
-| Value | Who chooses or derives it | What it controls |
-|---|---|---|
-| Plugin version and qualified ID | Publisher, for example `io.github.pacnpal/client-recipe` at `0.1.0` | Release identity, updates and exact plugin dependencies. New release tags have the form `client-recipe-v0.1.0`. |
-| Host API requirement | Publisher's SDK-packed manifest, shown as `host_api` in the index | The interface the plugin expects, for example `^1.0.0`. The gateway must support the contribution type and contract. |
-| Plugin source commit, owner/repo and release/asset IDs | Registry tool resolves these from the publisher's GitHub release | Provenance for the reviewed version. The source commit belongs to the publisher's repo. |
-| Package SHA-256 | Computed from the actual downloaded bytes and checked against the GitHub asset digest | Identifies exactly what was reviewed, staged, approved or retained for rollback. The local approval also binds the grants. |
-| Registry schema version and snapshot commit | Registry format and the commit read by the gateway | The meaning of the index fields and the exact reviewed feed used for an installation. |
-| Authoring SDK dependency | The publisher's build tooling or template lockfile | Which CLI packs and validates source. Publishers may use another compatible SDK build and test the resulting bytes. |
-| Registry verifier revision | Registry maintainers, in `tools/gateway-revision` | Which implementation verifies submissions and generates the published v1 schemas. This is a dependency of the registry tooling. |
+## Install and upgrade
 
-### Why the registry currently records a gateway commit
+From **Settings → Plugins**, browse a registry or choose **Install from GitHub** and enter a publisher repository. Select a plugin, stage it and inspect its version, digest, runtime, grants and dependencies. Approve to activate it. Use **Check for updates → Review update** to compare permissions and affected Servers. The approved version runs until the administrator switches it. Rollback and recovery use verified local bytes even when the publisher is offline.
 
-The registry imports `app.plugins.github.GitHub` to verify immutable releases and `app.plugins.distribution` to inspect packed bytes and generate schemas. Those modules use the gateway's contribution-specific parsers. The Python authoring SDK under `backend/sdk` packs plugins and does not export that verifier. The registry wrapper checks out the configured revision, checks its Git identity and uses that revision's frozen backend dependency lock. It runs the inspection CLI without starting a gateway service.
+## Format
 
-An immutable reference gives two reviews using the same registry base the same parser and schema definitions. Tracking a moving `main` in CI would allow a gateway change to alter the result of an otherwise unchanged submission. Maintaining another implementation in the registry would require keeping two sets of release and permission checks in sync. Plugin compatibility is evaluated against the host API. The public listing format can be implemented by an independent team in any language.
-
-**Decision.** Keep one maintainer-owned verifier revision while the shared verifier ships as gateway source. The author needs only the publisher repository URL for the browser submission. Installing a listed or direct plugin on a gateway does not read `tools/gateway-revision`. An independently versioned distribution that exports both the verifier and its schemas could replace the source checkout. At that point lock the distribution version and its digest, replay the compatibility checks below, and retire the gateway source pin.
-
-The pilot README records the SDK source commit used to reproduce **its historical v0.1.0 bytes**. Copying that commit into another plugin is unnecessary. The template uses the same authoring SDK for its local packing and release workflow. [Publisher template](https://github.com/mcpelevator/plugin-template) · [Pilot source and reproduction steps](https://github.com/mcpelevator/plugin-client-recipe)
-
-A new plugin using an already supported contribution can be reviewed with the existing verifier. A new host contribution such as `exposure.controller@1` needs a gateway that understands that contract and a registry verifier that can inspect it. The host contract and validator upgrade are reviewed once for that capability. A later plugin version using the same supported contract follows the ordinary release process. A publisher can publish an immutable release while those reviews are open. [Exposure controller host change](https://github.com/mcpelevator/mcpelevator/pull/475) · [Corresponding registry verifier change](https://github.com/mcpelevator/plugin-registry/pull/4)
-
-### Upgrade the registry verifier deliberately
-
-Use a separate, tooling-only PR. Select a reviewed gateway commit that contains the required verifier. Review changes to the GitHub resolver, parsers, and backend dependency lock since the previous verifier. Put the full commit in `tools/gateway-revision` when upgrading the verifier. Leave it in place for ordinary plugin version updates.
-
-Regenerate the schemas and index in the registry root, validate the schema fixtures, and inspect the diff.
-
-```sh
-tools/registry schemas
-tools/registry generate
-uv run --no-project --with jsonschema python tools/test_schemas.py
-git diff -- schema/v1 v1/index.json
-```
-
-Review intentional schema differences. Verify that existing listings still parse and the index is reproducible. To exercise the new release verification path, use an existing known-good immutable release in a disposable fresh registry with its publisher claim. Run `tools/registry record`, generate and commit the index, then run `tools/registry check --base BASE --candidate HEAD` where `BASE` is that registry's commit before the listing. Comparing two commits that already contain the same entry only tests historical checks. Keep the plugin source commit, asset identity and package digest intact. A breaking index-format change belongs in a new schema version.
-
-## Run an independent registry
-
-Start a new Git repository. Copy `tools/`, `schema/`, `site/`, `.github/` and the MIT license and guides. Choose your own CODEOWNERS, reviewer name in `tools/reviewer`, issue-form and guide links, security contact, and Pages URL. Create `entries/` and `publishers/`, then run `tools/registry generate` and commit the resulting `v1/index.json` on the default branch. Git, Python and uv are needed for the reference tools. Pages is optional for gateway discovery.
-
-1. Under **Settings → General → Features**, enable **Issues**. Commit the submission form and its discovery workflow to the default branch. Authors can then use **Issues → New issue → Submit a publisher repository**.
-2. Under **Settings → Pages → Build and deployment → Source**, choose **GitHub Actions**. Run **Actions → Publish directory → Run workflow**, selecting the default branch. Open the Pages link and check that `v1/index.json` matches the committed index.
-3. Under **Settings → Branches**, add or edit the protection rule for `main`. Enable **Require a pull request before merging**, **Require status checks to pass before merging**, and **Require branches to be up to date before merging**. Select **Validate registry**, apply protection to administrators and save.
-4. To enforce independent human review, give a second trusted maintainer **Write** access under **Settings → Collaborators and teams → Add people** for an organization repository. Once the invitation is accepted, edit the `main` rule, select **Require approvals**, choose **1** and save. Keep **Dismiss stale pull request approvals when new commits are pushed** enabled. If you require code-owner approvals, add the reviewers or their write-enabled team to `.github/CODEOWNERS`.
-5. Enable private vulnerability reporting from the repository security settings. An incident reporter can then use **Security → Report a vulnerability**. [GitHub branch protection instructions](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/managing-a-branch-protection-rule)
-
-Test by adding the repository under **Settings → Plugins → Add registry** on a clean gateway. Verify the displayed publisher and your registry's reviewer, stage one exact version, and approve it locally. The [pilot publisher's independent index](https://github.com/mcpelevator/plugin-client-recipe/blob/main/v1/index.json) illustrates how different registries can review the same asset.
+The [version 2 schemas](../schema/v2) describe publisher claims, one listing per qualified ID and version, and the deterministic index. A listing identifies the YAML within its repository and carries the package digest, repository and owner IDs, inspection results and reviewer. Review validation uses the trusted gateway’s parsers. The version 1 files are retained as historical records of the earlier GitHub Release format.

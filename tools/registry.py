@@ -5,17 +5,14 @@ import json
 import os
 import sys
 from pathlib import Path
-from urllib.parse import quote
 import subprocess
 
 import httpx
-from app.plugins.distribution import Index, Listing, PublisherClaim, Release
+from app.plugins.distribution import Index as LegacyIndex, RepositoryIndex as Index, RepositoryListing as Listing, PublisherClaim
 from app.plugins.github import GitHub, INDEX_LIMIT, coordinates
 from fastapi import HTTPException
-from sdk.mcpe_recipe import manifest as pack_recipe
-from sdk.mcpe_recipe.publisher import descriptor
 
-SCHEMAS = {"publisher": PublisherClaim, "release": Listing, "index": Index}
+SCHEMAS = {"publisher": PublisherClaim, "listing": Listing, "index": Index}
 
 
 def api_client():
@@ -35,7 +32,7 @@ def git(*args):
 
 
 def records(revision=None):
-    paths = ("entries", "publishers", "v1/index.json")
+    paths = ("listings", "publishers", "v2/index.json")
     if revision:
         # No PR code, symlinks, filters, hooks, attributes or submodules run here.
         tree = git("ls-tree", "-r", "-l", "-z", revision, "--", *paths)
@@ -66,60 +63,12 @@ def records(revision=None):
     return files
 
 
-# Exact immutable source locations for two assets released before the root layout was adopted.
-# Keyed by GitHub repository and asset IDs, and used only to verify the tagged source.
-ARCHIVED_SOURCE_PATHS = {
-    (1478416954, 814400431): "plugins/cloudflare/plugin.yml",
-    (1478416954, 814409916): "plugins/client-recipe/plugin.yml",
-}
-
-
-def verify_declarations(github, release, path, data):
-    raw, _ = github.read(
-        f"/repos/{release.repository}/contents/{quote(path)}?ref={release.commit}",
-        accept="application/vnd.github.raw+json", limit=131072)
-    doc = descriptor(raw)
-    if not doc or (f"{doc['namespace']}/{doc['name']}", doc["version"]) != (release.id, release.version):
-        raise ValueError(f"Tagged source YAML and package identity/version differ for {release.tag}")
-    manifest = dict(doc["manifest"])
-    manifest.update(name=doc["name"], version=doc["version"])
-    packed = json.loads(data)
-    if manifest.get("kind") == "client.recipe@1":
-        expected = pack_recipe({**manifest, "namespace": doc["namespace"]})
-    else:
-        expected = manifest
-        expected["namespace" if manifest.get("point") == "server.setup@1" else "id"] = doc["namespace"]
-        if "worker" in doc:
-            worker = packed.pop("worker", {})
-            suffix = Path(doc["worker"]).suffix
-            if worker.get("runtime") != {".py": "python", ".mts": "typescript"}.get(suffix) or not worker:
-                raise ValueError("Packed worker runtime differs from the YAML declaration")
-        if "guide" in doc:
-            contribution, = packed["contributes"]
-            if contribution.get("point") != "skill.pack@1" or not isinstance(contribution.pop("instructions", None), str):
-                raise ValueError("Expected packed skill guide")
-    if packed != expected:
-        raise ValueError("Packed manifest declarations differ from tagged YAML")
-    return doc
-
-
-def verified_listing(github, repository, tag, reviewer, trees):
-    release, data = github.release(repository, tag)
-    _, name = release.id.split("/")
-    if tag != f"{name}-v{release.version}":
-        raise ValueError("New listings need a plugin-scoped release tag")
-    path = ARCHIVED_SOURCE_PATHS.get((release.repository_id, release.asset_id))
-    if path is None:
-        key = (repository, release.commit)
-        if key not in trees:
-            trees[key] = github.manifests(repository, release.commit)
-        source = trees[key].get(name)
-        if source is None:
-            raise ValueError(f"Missing plugin YAML one directory below the root at {tag}")
-        path = source["path"]
-    doc = verify_declarations(github, release, path, data)
-    return Listing(**release.model_dump(), status="listed", reviewed_by=reviewer,
-                   **{k: doc[k] for k in ("summary", "license", "support")})
+def publisher_packages(github, repository):
+    packages = github.folder_packages(repository)
+    return {
+        identity: Listing(**package.model_dump(), **metadata, status="listed", reviewed_by=reviewer())
+        for identity, (package, _, metadata) in packages.items()
+    }
 
 
 def reviewer():
@@ -130,16 +79,23 @@ def discover(github, url):
     repo, tag = coordinates(url)
     if tag:
         raise ValueError("Enter a public publisher repository")
-    options = github.discover(repo)
+    options = publisher_packages(github, repo)
     if not options:
         raise ValueError("No plugin YAML found one directory below the repository root")
     return repo, options
 
 
 def updates(github, previous_report=""):
-    index = Index.model_validate_json(Path("v1/index.json").read_bytes())
+    path = Path("v2/index.json")
+    if path.is_file():
+        index = Index.model_validate_json(path.read_bytes())
+    elif Path("v1/index.json").is_file():
+        # Keep tracking known publishers while their version 2 listings are reviewed.
+        index = LegacyIndex.model_validate_json(Path("v1/index.json").read_bytes())
+    else:
+        return
     recorded = {(r.id, r.version) for r in index.entries}
-    publishers = sorted({r.repository for r in index.entries if "-v" in r.tag and r.status == "listed"})
+    publishers = sorted({r.repository for r in index.entries if r.status == "listed"})
     failed = []
     for repository in publishers:
         try:
@@ -151,9 +107,9 @@ def updates(github, previous_report=""):
                 if line.startswith(f"- {repository} · "):
                     print(line)
             continue
-        for opt in options:
-            if opt["digest"] and (opt["id"], opt["version"]) not in recorded:
-                print(f"- {repository} · {opt['id']} · {opt['version']}")
+        for row in options.values():
+            if (row.id, row.version) not in recorded:
+                print(f"- {repository} · {row.id} · {row.version}")
     if failed:
         print("\nIncomplete scan. Previously reported versions are retained for these unavailable repositories:")
         for repository in failed:
@@ -162,28 +118,18 @@ def updates(github, previous_report=""):
 
 def prepare(github, url, plugin):
     repository, options = discover(github, url)
-    if plugin and not any(o["name"] == plugin for o in options):
+    rows = [row for row in options.values() if not plugin or row.id.split("/")[1] == plugin]
+    if not rows:
         raise ValueError("Selected plugin was not discovered")
     files = records()
     proposed = dict(files)
-    trees = {}
-    for option in options:
-        if plugin and option["name"] != plugin:
-            continue
-        if not option["digest"]:
-            print(f"{option['tag']}: awaiting an immutable package")
-            continue
-        row = verified_listing(github, repository, option["tag"], reviewer(), trees)
-        if (option["id"], option["digest"]) != (row.id, row.digest):
-            raise ValueError("Discovered identity or asset changed during resolution")
-        path = f"entries/{row.id}/{row.version}.json"
+    for row in rows:
+        path = f"listings/{row.id}/{row.version}.json"
         if path in files:
             old = Listing.model_validate_json(files[path])
-            # GitHub can rename or transfer the repository without changing its numeric ID.
-            immutable = set(Release.model_fields) - {"repository", "owner_id"}
-            if old.model_dump(include=immutable) != row.model_dump(include=immutable):
-                raise ValueError(f"Conflicting published origin or bytes: {path}")
-            print(f"{row.tag}: already recorded ({old.status})")
+            if old.repository_id != row.repository_id or old.digest != row.digest:
+                raise ValueError(f"Package changed at an existing version; bump the YAML version: {path}")
+            print(f"{row.id} {row.version}: already recorded ({old.status})")
             continue
         namespace, name = row.id.split("/")
         claim_path = f"publishers/{namespace}.json"
@@ -194,7 +140,7 @@ def prepare(github, url, plugin):
         claim["packages"][name] = row.repository_id
         proposed[claim_path] = encoded(claim)
         proposed[path] = encoded(row.model_dump())
-    proposed["v1/index.json"] = build(proposed, files)
+    proposed["v2/index.json"] = build(proposed, files)
     for path, value in proposed.items():
         if files.get(path) != value:
             dest = Path(path)
@@ -206,7 +152,7 @@ def prepare(github, url, plugin):
 def build(files, previous, *, verify=False):
     claims = {}
     entries = []
-    trees = {}
+    publishers = {}
     for path, data in sorted(files.items()):
         if path.startswith("publishers/"):
             claim = PublisherClaim.model_validate_json(data)
@@ -216,10 +162,10 @@ def build(files, previous, *, verify=False):
     if previous.keys() - files.keys():
         raise ValueError("Retain historical release records and claims. Withdraw by status.")
     for path, data in sorted(files.items()):
-        if path.startswith("publishers/") or path == "v1/index.json":
+        if path.startswith("publishers/") or path == "v2/index.json":
             continue
         row = Listing.model_validate_json(data)
-        if path != f"entries/{row.id}/{row.version}.json":
+        if path != f"listings/{row.id}/{row.version}.json":
             raise ValueError(f"Release path does not match identity: {path}")
         namespace, name = row.id.split("/")
         old = previous.get(path)
@@ -240,17 +186,19 @@ def build(files, previous, *, verify=False):
             if namespace in {"org.mcpelevator", "mcpelevator"} and row.owner_id != 363257414:
                 raise ValueError("Project namespace is reserved")
             if verify:
-                with api_client() as client:
-                    actual = verified_listing(GitHub(client), row.repository, row.tag, reviewer(), trees)
-                if actual.model_dump() != row.model_dump():
-                    raise ValueError(f"Release bytes, origin or derived metadata differ: {path}")
+                if row.repository not in publishers:
+                    with api_client() as client:
+                        publishers[row.repository] = publisher_packages(GitHub(client), row.repository)
+                actual = publishers[row.repository].get(row.id)
+                if actual != row:
+                    raise ValueError(f"Publisher YAML, package bytes or derived metadata differ: {path}")
             old_versions = [Listing.model_validate_json(v) for k, v in previous.items()
-                            if k.startswith(f"entries/{row.id}/")]
+                            if k.startswith(f"listings/{row.id}/")]
             if old_versions:
                 latest = max(old_versions, key=lambda r: tuple(map(int, r.version.split("."))))
                 print(f"{row.id} grants added {sorted(set(row.grants) - set(latest.grants))}; removed {sorted(set(latest.grants) - set(row.grants))}")
         entries.append(row)
-    index = Index(schema_version=1, entries=sorted(entries, key=lambda r: (r.id, tuple(map(int, r.version.split("."))))))
+    index = Index(schema_version=2, entries=sorted(entries, key=lambda r: (r.id, tuple(map(int, r.version.split("."))))))
     result = encoded(index.model_dump())
     if len(result) > INDEX_LIMIT:
         raise ValueError("Index exceeds the gateway limit")
@@ -274,7 +222,7 @@ def main():
     scan.add_argument("repository")
     args = parser.parse_args()
     if args.action == "schemas":
-        directory = Path("schema/v1")
+        directory = Path("schema/v2")
         directory.mkdir(parents=True, exist_ok=True)
         for name, model in SCHEMAS.items():
             schema = {"$schema": "https://json-schema.org/draft/2020-12/schema", **model.model_json_schema()}
@@ -288,9 +236,8 @@ def main():
                 prepare(github, args.repository, args.plugin)
             else:
                 _, options = discover(github, args.repository)
-                for row in options:
-                    status = "published" if row["digest"] else "awaiting immutable package"
-                    print(f"{row['id']} {row['version']} — {status}")
+                for row in options.values():
+                    print(f"{row.id} {row.version} ({row.path}) — {row.digest}")
     elif args.action == "generate":
         files = records()
         # Use committed history for owners who transferred a package since an older release.
@@ -298,13 +245,17 @@ def main():
                                   stdout=subprocess.DEVNULL, check=False).returncode == 0
         previous = records("HEAD") if has_head else {}
         result = build(files, previous)
-        Path("v1").mkdir(exist_ok=True)
-        Path("v1/index.json").write_bytes(result)
+        Path("v2").mkdir(exist_ok=True)
+        Path("v2/index.json").write_bytes(result)
     else:
+        if git("diff", "--name-only", args.base, args.candidate, "--", "entries", "v1", "schema/v1"):
+            raise ValueError("The version 1 archive is read-only. Submit version 2 listings.")
         files = records(args.candidate)
         result = build(files, records(args.base), verify=True)
-        if result != files.get("v1/index.json"):
-            raise ValueError("Regenerate v1/index.json")
+        if not any(p.startswith("listings/") for p in files) and "v2/index.json" not in files:
+            return
+        if result != files.get("v2/index.json"):
+            raise ValueError("Regenerate v2/index.json")
         print("Validated package metadata, source history and deterministic index")
 
 
