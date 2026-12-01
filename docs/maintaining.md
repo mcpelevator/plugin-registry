@@ -27,7 +27,7 @@ The workflow runs on registry merges, on demand and every 15 minutes. GitHub can
 
 A repository rename retains its numeric repository ID. For a transfer, verify the old and new owners through an independent public channel, review the new owner’s numeric ID and package delegation, then approve the changed claim in its own PR. Keep historical records intact. Gateways require an explicit administrator decision when the publisher identity changes. A plugin with a different qualified ID is a separate installation.
 
-To withdraw a compromised version, set its listing status to `withdrawn`, supply a reason and an HTTPS advisory, run `tools/registry generate`, then review and merge. Keep its digest in the index. Inform affected administrators through the advisory. They can disable the affected plugin and restore a previously verified local copy. Withdrawals are permanent.
+To withdraw a version from the published directory, run `tools/registry withdraw NAMESPACE/NAME VERSION --reason 'Reason' --advisory https://example.org/advisory`. This also works for automatically published versions after a transfer. It copies the original publisher, source commit and release metadata into a withdrawal proposal. Review and merge that proposal. For a manually recorded version, you can also set its listing status to `withdrawn`, supply a reason and an HTTPS advisory, run `tools/registry generate`, then review and merge. Keep its digest in the index. Inform affected administrators through the advisory. They can disable the affected plugin and restore a previously verified local copy. Withdrawals are permanent.
 
 ## Install and upgrade
 

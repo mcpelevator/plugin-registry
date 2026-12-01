@@ -90,7 +90,8 @@ def add_history(entries, rule, claim, repo, directory, tip):
             key = identity, pkg.version
             old = entries.get(key)
             if old:
-                if (old.owner_id, old.repository_id) != (pkg.owner_id, pkg.repository_id):
+                # A reviewed repository transfer keeps its numeric ID and the former owner's pins.
+                if old.repository_id != pkg.repository_id:
                     raise ValueError(f"Another publisher owns {identity} {pkg.version}")
                 if old.digest != pkg.digest and commit == tip and old.status != "withdrawn":
                     raise ValueError(f"Published package changed at {identity} {pkg.version}; bump the YAML version")

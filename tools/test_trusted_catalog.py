@@ -85,6 +85,13 @@ class TrustedCatalogTest(unittest.TestCase):
             add_history(entries, trust, claim, repo, root, third)
             self.assertEqual([r.commit for r in entries.values()], [first, second, third])
 
+            transferred_repo = {**repo, "full_name": "new-owner/packages", "owner": {"id": 4}}
+            transferred_claim = claim.model_copy(update={"owner_id": 4})
+            fourth = publish("0.3.3")
+            add_history(entries, trust, transferred_claim, transferred_repo, root, fourth)
+            self.assertEqual([(r.commit, r.owner_id) for r in entries.values()],
+                             [(first, 2), (second, 2), (third, 2), (fourth, 4)])
+
     def test_catalog_requires_active_publishers_to_retain_published_history(self):
         files, row = registry_inputs()
         files["v2/index.json"] = registry.encoded({"schema_version": 2, "entries": []})
@@ -179,6 +186,35 @@ class TrustedCatalogTest(unittest.TestCase):
                  patch.object(registry, "published_catalog", return_value=SimpleNamespace(entries=[original])):
                 registry.prepare(None, row.repository, None)
             self.assertEqual(json.loads(Path("v2/sources.json").read_bytes()), {row.digest: original.commit})
+
+    def test_maintainer_can_withdraw_an_automatic_version_after_redelegation(self):
+        files, row = registry_inputs()
+        files["v2/index.json"] = registry.encoded({"schema_version": 2, "entries": []})
+        files["v2/sources.json"] = b"{}"
+        files["publishers/org.example.json"] = registry.encoded(
+            {"namespace": "org.example", "owner_id": row.owner_id, "packages": {"sample": 999}})
+        original = PinnedListing(**row.model_dump(), commit="b" * 40, publisher_trusted=True)
+        published = registry.PublishedIndex(schema_version=3, registry_commit="c" * 40, entries=[original])
+        github = SimpleNamespace(published_index=lambda name, optional: published.model_dump_json())
+        command = ["registry", "withdraw", row.id, row.version, "--reason", "Retired",
+                   "--advisory", "https://example.org/advisory"]
+        with tempfile.TemporaryDirectory() as temp, chdir(temp), patch.dict(os.environ, GITHUB_REPOSITORY="example/registry"):
+            for path, data in files.items():
+                dest = Path(path)
+                dest.parent.mkdir(exist_ok=True, parents=True)
+                dest.write_bytes(data)
+            with patch.object(registry, "GitHub", return_value=github), patch("sys.argv", command):
+                registry.main()
+                proposed = registry.records()
+                validated = registry.Index.model_validate_json(registry.build(proposed, files, verify=True))
+                withdrawn, = validated.entries
+                self.assertEqual((withdrawn.repository_id, withdrawn.status, withdrawn.reason), (3, "withdrawn", "Retired"))
+                self.assertEqual(json.loads(proposed["v2/sources.json"]), {row.digest: original.commit})
+                self.assertEqual(proposed["publishers/org.example.json"], files["publishers/org.example.json"])
+                path = f"listings/{row.id}/{row.version}.json"
+                proposed[path] = registry.encoded({**withdrawn.model_dump(), "summary": "Edited summary"})
+                with self.assertRaisesRegex(ValueError, "Historical release metadata changed"):
+                    registry.build(proposed, files, verify=True)
 
     def test_stop_trusting_future_releases_preserves_history(self):
         start, end = "a" * 40, "b" * 40

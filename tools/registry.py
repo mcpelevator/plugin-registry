@@ -177,6 +177,31 @@ def prepare(github, url, plugin, commit=None):
         proposed[claim_path] = encoded(claim)
         proposed[path] = encoded(row.model_dump())
     proposed[SOURCE_COMMITS_PATH] = encoded(commits)
+    write_proposal(files, proposed)
+
+
+def published_versions(github):
+    index = published_catalog(github)
+    return {(row.id, row.version): row for row in index.entries} if index else {}
+
+
+def withdraw(github, identity, version, reason, advisory):
+    original = published_versions(github).get((identity, version))
+    if original is None:
+        raise ValueError("Select an existing version from the registry's published directory")
+    files = records()
+    path = f"listings/{original.id}/{original.version}.json"
+    row = Listing.model_validate_json(files[path]) if path in files else original
+    data = row.model_dump(include=set(Listing.model_fields))
+    listing = Listing.model_validate({**data, "status": "withdrawn", "reason": reason, "advisory": advisory})
+    commits = SourceCommits.model_validate_json(files[SOURCE_COMMITS_PATH]).root
+    if commits.setdefault(listing.digest, original.commit) != original.commit:
+        raise ValueError("Retain the original published source when withdrawing a version")
+    proposed = {**files, path: encoded(listing.model_dump()), SOURCE_COMMITS_PATH: encoded(commits)}
+    write_proposal(files, proposed)
+
+
+def write_proposal(files, proposed):
     proposed["v2/index.json"] = build(proposed, files)
     for path, value in proposed.items():
         if files.get(path) != value:
@@ -191,6 +216,7 @@ def build(files, previous, *, verify=False):
     claims = {}
     entries = []
     publishers = {}
+    published = None
     commits = SourceCommits.model_validate_json(files.get(SOURCE_COMMITS_PATH, b"{}")).root
     old_commits = SourceCommits.model_validate_json(previous.get(SOURCE_COMMITS_PATH, b"{}")).root
     if any(commits.get(digest) != commit for digest, commit in old_commits.items()):
@@ -211,8 +237,18 @@ def build(files, previous, *, verify=False):
             raise ValueError(f"Release path does not match identity: {path}")
         namespace, name = row.id.split("/")
         old = previous.get(path)
-        if old:
-            prior = Listing.model_validate_json(old)
+        prior = Listing.model_validate_json(old) if old else None
+        if prior is None and row.status == "withdrawn" and TRUSTED_REPOSITORIES_PATH in previous:
+            if published is None:
+                # The validator reads the existing registry deployment independently of the proposed records.
+                with api_client() as client:
+                    published = published_versions(GitHub(client))
+            original = published.get((row.id, row.version))
+            if original and original.publisher_trusted and row.reviewed_by == original.reviewed_by:
+                if commits.get(row.digest) != original.commit:
+                    raise ValueError(f"Historical withdrawal changed its published source: {path}")
+                prior = original
+        if prior:
             immutable = set(Listing.model_fields) - {"status", "reason", "advisory"}
             if row.model_dump(include=immutable) != prior.model_dump(include=immutable):
                 raise ValueError(f"Historical release metadata changed: {path}")
@@ -234,7 +270,7 @@ def build(files, previous, *, verify=False):
                 print(f"{row.id} grants added {sorted(set(row.grants) - set(latest.grants))}; removed {sorted(set(latest.grants) - set(row.grants))}")
         if row.digest not in commits:
             raise ValueError(f"Missing reviewed source commit: {path}")
-        if verify and (not old or row.digest not in old_commits):
+        if verify and (prior is None or (old and row.digest not in old_commits)):
             key = row.repository, commits[row.digest]
             if key not in publishers:
                 with api_client() as client:
@@ -272,6 +308,11 @@ def main():
     submit.add_argument("repository")
     submit.add_argument("--commit", help="Review a specific full publisher commit SHA")
     submit.add_argument("--plugin", help="Limit the proposed listing to one discovered plugin")
+    withdrawal = cmd.add_parser("withdraw", help="Propose withdrawal of an exact published version")
+    withdrawal.add_argument("identity")
+    withdrawal.add_argument("version")
+    withdrawal.add_argument("--reason", required=True)
+    withdrawal.add_argument("--advisory", required=True)
     scan = cmd.add_parser("discover")
     scan.add_argument("repository")
     args = parser.parse_args()
@@ -281,11 +322,13 @@ def main():
         for name, model in SCHEMAS.items():
             schema = {"$schema": "https://json-schema.org/draft/2020-12/schema", **model.model_json_schema()}
             (directory / (name + ".json")).write_bytes(encoded(schema))
-    elif args.action in ("updates", "record", "discover"):
+    elif args.action in ("updates", "record", "discover", "withdraw"):
         with api_client() as client:
             github = GitHub(client)
             if args.action == "updates":
                 updates(github, args.previous_report.read_text() if args.previous_report else "")
+            elif args.action == "withdraw":
+                withdraw(github, args.identity, args.version, args.reason, args.advisory)
             elif args.action == "record":
                 prepare(github, args.repository, args.plugin, args.commit)
             else:
