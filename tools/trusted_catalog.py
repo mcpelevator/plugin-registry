@@ -94,7 +94,7 @@ def add_history(entries, rule, claim, repo, directory, tip):
                     raise ValueError(f"Published package changed at {identity} {pkg.version}")
                 continue  # Keep the first commit and any registry withdrawal.
             entries[key] = PinnedListing(**pkg.model_dump(), **metadata, commit=commit, status="listed",
-                                         reviewed_by=f"{repo['full_name']} (trusted publisher)")
+                                         publisher_trusted=True, reviewed_by=f"{repo['full_name']} (trusted publisher)")
 
 
 def check_history(entries, previous):
