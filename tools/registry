@@ -9,4 +9,4 @@ else
   git clone --quiet --depth=1 https://github.com/mcpelevator/mcpelevator.git "$validator"
 fi
 uv sync --project "$validator/backend" --frozen --no-dev --quiet
-PYTHONPATH="$validator/backend" "$validator/backend/.venv/bin/python" -P "$tools_dir/registry.py" "$@"
+PYTHONPATH="$validator/backend:$tools_dir" "$validator/backend/.venv/bin/python" -P "$tools_dir/registry.py" "$@"
